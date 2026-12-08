@@ -584,6 +584,8 @@ async function loadAuthenticatedUser(user) {
     await loadStoreData();
     showAdminLayout(user);
     startOrdersRealtime();
+    renderDashboard();
+    refreshActiveOrdersBadge();
     return;
   }
 
@@ -2009,6 +2011,8 @@ async function renderOrders() {
         renderOrders();
       } else {
         showToast(`Status: ${newStatus}`, 'success');
+        refreshActiveOrdersBadge();
+        renderDashboard();
       }
     });
   });
@@ -2027,6 +2031,8 @@ function startOrdersRealtime() {
   ordersSubscription = ordersApi.subscribeToNewOrders(currentStoreId, (newOrder) => {
     showToast(`🔔 Novo pedido: ${newOrder.order_number} - ${formatCurrency(newOrder.total)}`, 'info');
     renderOrders();
+    renderDashboard();
+    refreshActiveOrdersBadge();
   });
 }
 
@@ -2102,6 +2108,177 @@ document.getElementById('btnResetData').addEventListener('click', async () => {
 });
 
 // ============================================
+// DASHBOARD & INDICADORES
+// ============================================
+
+function getDashboardPeriodRange() {
+  const period = document.getElementById('dashPeriodFilter')?.value || 'today';
+  const now = new Date();
+  const dayStart = (d) => { const s = new Date(d); s.setHours(0, 0, 0, 0); return s.toISOString(); };
+  const dayEnd = (d) => { const e = new Date(d); e.setHours(23, 59, 59, 999); return e.toISOString(); };
+  if (period === 'all') return {};
+  if (period === '7d') {
+    const start = new Date(now);
+    start.setDate(start.getDate() - 6);
+    return { startDate: dayStart(start), endDate: dayEnd(now) };
+  }
+  if (period === 'month') {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { startDate: start.toISOString(), endDate: dayEnd(now) };
+  }
+  return { startDate: dayStart(now), endDate: dayEnd(now) };
+}
+
+async function refreshActiveOrdersBadge() {
+  if (!currentStoreId) return;
+  const badge = document.getElementById('navOrdersBadge');
+  if (!badge) return;
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const { data } = await ordersApi.list(currentStoreId, { startDate: start.toISOString(), limit: 200 });
+  const activeCount = (data || []).filter(o => ['received', 'preparing', 'ready', 'delivering'].includes(o.status)).length;
+  badge.textContent = String(activeCount);
+  badge.hidden = activeCount === 0;
+}
+
+async function renderDashboard() {
+  if (!currentStoreId) return;
+  const { startDate, endDate } = getDashboardPeriodRange();
+  const [ordersRes, prodsRes] = await Promise.all([
+    ordersApi.list(currentStoreId, { startDate, endDate, limit: 500 }),
+    productsApi.listAdmin(currentStoreId)
+  ]);
+
+  const allOrders = ordersRes?.data || [];
+  const validOrders = allOrders.filter(o => o.status !== 'cancelled');
+  const activeOrders = validOrders.filter(o => ['received', 'preparing', 'ready', 'delivering'].includes(o.status));
+  const revenue = validOrders.reduce((acc, o) => acc + (Number(o.total) || 0), 0);
+  const avgTicket = validOrders.length ? revenue / validOrders.length : 0;
+
+  const allProds = prodsRes?.data || [];
+  const activeProds = allProds.filter(p => p.available !== false);
+
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('kpiRevenue', formatCurrency(revenue));
+  setTxt('kpiRevenueSub', `${validOrders.length} pedido(s) válido(s)`);
+  setTxt('kpiOrdersCount', String(allOrders.length));
+  setTxt('kpiOrdersSub', `${activeOrders.length} em andamento`);
+  setTxt('kpiAvgTicket', formatCurrency(avgTicket));
+  setTxt('kpiCatalogCount', String(activeProds.length));
+  setTxt('kpiCatalogSub', `de ${allProds.length} cadastrado(s)`);
+
+  // Top Produtos
+  const topEl = document.getElementById('dashTopProducts');
+  if (topEl) {
+    const counts = new Map();
+    for (const o of validOrders) {
+      for (const it of (o.items || [])) {
+        const name = it.productName || it.product_name || 'Item';
+        const qty = Number(it.quantity) || 1;
+        counts.set(name, (counts.get(name) || 0) + qty);
+      }
+    }
+    const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (!sorted.length) {
+      topEl.innerHTML = window.safeHTML('<p style="color:var(--text-muted); font-size:0.88rem;">Sem vendas registradas no período.</p>');
+    } else {
+      const maxQty = sorted[0][1] || 1;
+      topEl.innerHTML = window.safeHTML(sorted.map(([name, qty]) => `
+        <div class="dash-bar-row">
+          <div class="dash-bar-head">
+            <span style="font-weight:600;">${name}</span>
+            <span style="color:var(--secondary); font-weight:700;">${qty} un.</span>
+          </div>
+          <div class="dash-bar-track"><div class="dash-bar-fill" style="width:${Math.round((qty / maxQty) * 100)}%;"></div></div>
+        </div>
+      `).join(''));
+    }
+  }
+
+  // Breakdown Pagamento & Entrega
+  const breakEl = document.getElementById('dashBreakdown');
+  if (breakEl) {
+    if (!validOrders.length) {
+      breakEl.innerHTML = window.safeHTML('<p style="color:var(--text-muted); font-size:0.88rem;">Nenhum dado para exibir no período.</p>');
+    } else {
+      const payMap = new Map();
+      let deliveryCount = 0;
+      let pickupCount = 0;
+      for (const o of validOrders) {
+        const pm = (o.payment_method || 'outro').toUpperCase();
+        payMap.set(pm, (payMap.get(pm) || 0) + 1);
+        if (o.order_type === 'delivery') deliveryCount++;
+        else pickupCount++;
+      }
+      const total = validOrders.length;
+      const payRows = [...payMap.entries()].sort((a, b) => b[1] - a[1]).map(([pm, cnt]) => `
+        <div class="dash-bar-row">
+          <div class="dash-bar-head">
+            <span>💳 ${pm}</span>
+            <strong>${cnt} (${Math.round((cnt / total) * 100)}%)</strong>
+          </div>
+          <div class="dash-bar-track"><div class="dash-bar-fill" style="width:${Math.round((cnt / total) * 100)}%;"></div></div>
+        </div>
+      `).join('');
+
+      breakEl.innerHTML = window.safeHTML(`
+        ${payRows}
+        <div style="margin-top:1rem; padding-top:0.75rem; border-top:1px solid var(--border-light); display:flex; justify-content:space-between; font-size:0.85rem; color:var(--text-secondary);">
+          <span>🚚 Entrega: <strong style="color:var(--text-primary);">${deliveryCount}</strong></span>
+          <span>🏪 Retirada: <strong style="color:var(--text-primary);">${pickupCount}</strong></span>
+        </div>
+      `);
+    }
+  }
+
+  // Pedidos Recentes
+  const recentEl = document.getElementById('dashRecentOrders');
+  if (recentEl) {
+    const recent = allOrders.slice(0, 5);
+    if (!recent.length) {
+      recentEl.innerHTML = window.safeHTML('<p style="color:var(--text-muted); font-size:0.88rem;">Nenhum pedido recente neste período.</p>');
+    } else {
+      const statusLabels = { received: '📥 Recebido', preparing: '👨‍🍳 Preparando', ready: '✅ Pronto', delivering: '🚚 Saindo', delivered: '🏁 Entregue', cancelled: '❌ Cancelado' };
+      recentEl.innerHTML = window.safeHTML(recent.map(o => `
+        <div class="item-row">
+          <div>
+            <div class="item-info-title">${o.order_number} • ${o.customer_name || 'Cliente'}</div>
+            <div class="item-info-meta">${new Date(o.created_at).toLocaleString('pt-BR')} • ${statusLabels[o.status] || o.status}</div>
+          </div>
+          <strong style="color:var(--secondary);">${formatCurrency(o.total)}</strong>
+        </div>
+      `).join(''));
+    }
+  }
+}
+
+document.getElementById('dashPeriodFilter')?.addEventListener('change', renderDashboard);
+document.getElementById('btnRefreshDashboard')?.addEventListener('click', () => { renderDashboard(); refreshActiveOrdersBadge(); });
+document.getElementById('btnDashGoOrders')?.addEventListener('click', () => {
+  document.querySelector('[data-tab="tab-orders"]')?.click();
+});
+
+// ============================================
+// MOBILE SIDEBAR DRAWER
+// ============================================
+
+function closeMobileSidebar() {
+  document.getElementById('adminSidebar')?.classList.remove('open');
+  document.getElementById('adminSidebarBackdrop')?.classList.remove('active');
+  document.getElementById('btnToggleSidebar')?.setAttribute('aria-expanded', 'false');
+}
+
+function openMobileSidebar() {
+  document.getElementById('adminSidebar')?.classList.add('open');
+  document.getElementById('adminSidebarBackdrop')?.classList.add('active');
+  document.getElementById('btnToggleSidebar')?.setAttribute('aria-expanded', 'true');
+}
+
+document.getElementById('btnToggleSidebar')?.addEventListener('click', openMobileSidebar);
+document.getElementById('btnCloseSidebar')?.addEventListener('click', closeMobileSidebar);
+document.getElementById('adminSidebarBackdrop')?.addEventListener('click', closeMobileSidebar);
+
+// ============================================
 // NAVIGATION TABS
 // ============================================
 
@@ -2110,6 +2287,7 @@ const tabPanels = document.querySelectorAll('.tab-panel');
 const pageTitle = document.getElementById('pageTitle');
 
 const tabTitles = {
+  'tab-dashboard': 'Dashboard & Desempenho',
   'tab-settings': 'Configurações da Loja',
   'tab-categories': 'Gestão de Categorias',
   'tab-products': 'Catálogo de Produtos & Preços',
@@ -2121,6 +2299,7 @@ const tabTitles = {
   'tab-offers': 'Promoções e Combos',
   'tab-campaigns': 'Campanhas',
   'tab-share': 'Link da Loja',
+  'tab-subscription': 'Assinatura',
   'tab-invites': 'Gerenciar Convites',
   'tab-create-store': 'Criar Sua Loja'
 };
@@ -2138,7 +2317,9 @@ navItems.forEach(item => {
     item.classList.add('active');
     document.getElementById(tabId)?.classList.add('active');
     pageTitle.textContent = tabTitles[tabId] || 'Painel';
+    closeMobileSidebar();
 
+    if (tabId === 'tab-dashboard') renderDashboard();
     if (tabId === 'tab-categories') renderCategories();
     if (tabId === 'tab-products') { updateCategoryDropdowns().finally(() => renderProducts()); }
     if (tabId === 'tab-spreadsheet') renderSpreadsheet();

@@ -144,7 +144,9 @@
 
   <!-- Admin Layout (após login) -->
   <div class="admin-layout" id="adminLayout">
-    <aside class="admin-sidebar">
+    <div class="admin-sidebar-backdrop" id="adminSidebarBackdrop"></div>
+    <aside class="admin-sidebar" id="adminSidebar">
+      <button type="button" class="admin-sidebar-close" id="btnCloseSidebar" aria-label="Fechar menu">✕</button>
       <div class="admin-brand">
         <span class="admin-brand-icon">🍕</span>
         <div>
@@ -155,7 +157,11 @@
       </div>
 
       <nav class="admin-nav">
-        <button class="admin-nav-item active" data-tab="tab-settings">
+        <button class="admin-nav-item active" data-tab="tab-dashboard">
+          <span class="admin-nav-icon">📈</span>
+          <span>Dashboard</span>
+        </button>
+        <button class="admin-nav-item" data-tab="tab-settings">
           <span class="admin-nav-icon">⚙️</span>
           <span>Configurações</span>
         </button>
@@ -174,6 +180,7 @@
         <button class="admin-nav-item" data-tab="tab-orders">
           <span class="admin-nav-icon">📋</span>
           <span>Pedidos</span>
+          <span class="nav-badge" id="navOrdersBadge" hidden>0</span>
         </button>
         <button class="admin-nav-item" data-tab="tab-sizes">
           <span class="admin-nav-icon">📏</span>
@@ -222,7 +229,12 @@
 
     <main class="admin-main">
       <header class="admin-topbar">
-        <h1 class="admin-page-title" id="pageTitle">Configurações da Loja</h1>
+        <div class="admin-topbar-left">
+          <button type="button" class="admin-menu-toggle" id="btnToggleSidebar" aria-label="Abrir menu" aria-expanded="false">
+            <span></span><span></span><span></span>
+          </button>
+          <h1 class="admin-page-title" id="pageTitle">Configurações da Loja</h1>
+        </div>
         <div class="admin-topbar-actions">
           <a id="btnTopOpenMenu" href="index.html" target="_blank" class="btn btn-primary btn-sm">
             🔗 Abrir Cardápio
@@ -231,8 +243,75 @@
       </header>
 
       <div class="admin-content">
+        <!-- TAB 0: Dashboard & Relatórios -->
+        <div class="tab-panel active" id="tab-dashboard">
+          <div class="admin-card">
+            <div class="admin-card-header" style="flex-wrap: wrap; gap: 0.75rem;">
+              <div>
+                <h2 class="admin-card-title">📈 Visão Geral & Desempenho</h2>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 0.2rem;">Acompanhe faturamento, ticket médio e operação em tempo real.</p>
+              </div>
+              <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                <select id="dashPeriodFilter" class="btn btn-secondary btn-sm" style="padding: 0.45rem 0.85rem;">
+                  <option value="today" selected>📅 Hoje</option>
+                  <option value="7d">🗓️ Últimos 7 dias</option>
+                  <option value="month">📆 Este mês</option>
+                  <option value="all">♾️ Todo o período</option>
+                </select>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshDashboard">🔄 Atualizar</button>
+              </div>
+            </div>
+
+            <div class="kpi-grid" id="dashKpiGrid">
+              <div class="kpi-card">
+                <div class="kpi-label">Faturamento</div>
+                <div class="kpi-value" id="kpiRevenue">R$ 0,00</div>
+                <div class="kpi-sub" id="kpiRevenueSub">pedidos válidos</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Pedidos Recebidos</div>
+                <div class="kpi-value" id="kpiOrdersCount">0</div>
+                <div class="kpi-sub" id="kpiOrdersSub">0 em andamento</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Ticket Médio</div>
+                <div class="kpi-value" id="kpiAvgTicket">R$ 0,00</div>
+                <div class="kpi-sub">por pedido concluído/ativo</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Catálogo Ativo</div>
+                <div class="kpi-value" id="kpiCatalogCount">0</div>
+                <div class="kpi-sub" id="kpiCatalogSub">produtos disponíveis</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dash-split-grid">
+            <div class="admin-card" style="margin-bottom: 0;">
+              <div class="admin-card-header">
+                <h3 class="admin-card-title">🏆 Mais Pedidos</h3>
+              </div>
+              <div id="dashTopProducts"></div>
+            </div>
+            <div class="admin-card" style="margin-bottom: 0;">
+              <div class="admin-card-header">
+                <h3 class="admin-card-title">💳 Formas de Pagamento & Entrega</h3>
+              </div>
+              <div id="dashBreakdown"></div>
+            </div>
+          </div>
+
+          <div class="admin-card" style="margin-top: 1.5rem;">
+            <div class="admin-card-header">
+              <h3 class="admin-card-title">⚡ Pedidos Recentes</h3>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnDashGoOrders">Ver todos →</button>
+            </div>
+            <div id="dashRecentOrders"></div>
+          </div>
+        </div>
+
         <!-- TAB 1: Configurações da Loja -->
-        <div class="tab-panel active" id="tab-settings">
+        <div class="tab-panel" id="tab-settings">
           <form id="storeSettingsForm" class="admin-card">
             <div class="admin-card-header">
               <h2 class="admin-card-title">🏪 Informações do Estabelecimento</h2>
