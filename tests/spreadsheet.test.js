@@ -85,8 +85,8 @@ test('modo fixed envia fixo por tamanho e max no nível do produto',async()=>{
   assert.equal(h.calls[0].p.p_product.fraction_pricing_mode,'fixed');
   assert.equal(h.calls[0].p.p_product.fraction_fixed_price,55);
   assert.deepEqual(h.calls[0].p.p_prices,[
-   {size_id:'g',price:65,fraction_fixed_price:50},
-   {size_id:'m',price:70,fraction_fixed_price:55},
+   {size_id:'g',price:65,fraction_fixed_price:50,max_flavors:2},
+   {size_id:'m',price:70,fraction_fixed_price:55,max_flavors:2},
   ]);
  }finally{h.dom.window.close();}
 });
