@@ -61,7 +61,7 @@ test('actual admin form places error by invalid field and never deletes it',asyn
  const h=await adminHarness();try{const d=h.w.document;d.querySelector('[data-size-id="g"]').value='abc';await h.submit();assert.equal(h.calls.length,0);assert.match(d.getElementById('price-error-g').textContent,/maior que zero/);assert.equal(d.querySelector('[data-size-id="g"]').value,'abc');}finally{h.dom.window.close();}
 });
 test('actual admin form sends one atomic RPC, excludes empty sizes, waits for success',async()=>{
- const h=await adminHarness();try{h.w.document.querySelector('[data-size-id="g"]').value='60,00';await h.submit();assert.equal(h.calls.length,1);assert.equal(h.calls[0].name,'save_product_with_prices');assert.deepEqual(h.calls[0].payload.p_prices,[{size_id:'g',price:60}]);assert.equal(h.messages.filter(x=>x.type==='success').length,1);}finally{h.dom.window.close();}
+ const h=await adminHarness();try{h.w.document.querySelector('[data-size-id="g"]').value='60,00';await h.submit();assert.equal(h.calls.length,1);assert.equal(h.calls[0].name,'save_product_with_prices');assert.deepEqual(h.calls[0].payload.p_prices,[{size_id:'g',price:60,max_flavors:1}]);assert.equal(h.messages.filter(x=>x.type==='success').length,1);}finally{h.dom.window.close();}
 });
 test('actual admin form never announces success after failed transaction',async()=>{
  const h=await adminHarness({failSave:true});try{h.w.document.querySelector('[data-size-id="g"]').value='60,00';await h.submit();assert.equal(h.messages.filter(x=>x.type==='success').length,0);assert.match(h.w.document.getElementById('prodSizePricesError').textContent,/Simulated transaction failure/);}finally{h.dom.window.close();}
