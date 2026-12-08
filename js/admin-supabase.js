@@ -1242,8 +1242,8 @@ function renderProductCustomizationOptions(products, addonGroups, productId, sel
   flavorSection.style.display=isPizza?'block':'none';
 
   const renderChecks=(items,className,emptyText)=>items.length?items.map(item=>`
-    <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; font-size:0.84rem; padding:0.25rem 0;">
-      <input type="checkbox" class="${className}" value="${item.id}" ${selected[className]?.includes(item.id)?'checked':''} style="width:auto;" />
+    <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; font-size:0.84rem; padding:0.25rem 0; ${item.disabled?'opacity:0.6;':''}">
+      <input type="checkbox" class="${className}" value="${item.id}" ${selected[className]?.includes(item.id)?'checked':''} ${item.disabled?'disabled':''} style="width:auto;" />
       <span>${item.label}</span>
     </label>`).join(''):`<span class="form-help">${emptyText}</span>`;
   const flavors=(products||[]).filter(p=>p.is_pizza&&p.id!==productId&&p.available!==false).map(p=>({id:p.id,label:p.name}));
@@ -1260,7 +1260,7 @@ function renderProductCustomizationOptions(products, addonGroups, productId, sel
   const renderGroups=(kind,className,emptyText)=>groupsByKind[kind].length?groupsByKind[kind].map(({group,options})=>`
     <div style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.5rem 0.65rem;">
       <div style="font-size:0.8rem; font-weight:700; margin-bottom:0.25rem;">${group.title||group.name}</div>
-      ${renderChecks(options.map(o=>({id:o.id,label:`${o.name} · ${formatCurrency(o.price_diff??o.price??0)}`})),className,'Nenhuma opção cadastrada.')}
+      ${renderChecks(options.map(o=>({id:o.id,disabled:o.is_active===false,label:`${o.name} · ${formatCurrency(o.price_diff??o.price??0)}${o.is_active===false?' · indisponível':''}`})),className,'Nenhuma opção cadastrada.')}
     </div>`).join(''):`<span class="form-help">${emptyText}</span>`;
   crustBox.innerHTML=window.safeHTML(renderGroups('crust','prodCrustOption','Cadastre grupos de bordas em Bordas & Extras.'));
   extraBox.innerHTML=window.safeHTML(renderGroups('extra','prodExtraOption','Cadastre grupos de adicionais ou acompanhamentos em Bordas & Extras.'));
@@ -2655,13 +2655,16 @@ async function renderAddons() {
           ${opts.length ? `
             <div style="display:flex; flex-direction:column; gap:0.4rem;">
               ${opts.sort((a,b)=>a.display_order-b.display_order).map(o=>`
-                <div style="display:flex; justify-content:space-between; align-items:center; background:var(--bg-input); border:1px solid var(--border); border-radius:var(--radius-md); padding:0.5rem 0.75rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; background:var(--bg-input); border:1px solid var(--border); border-radius:var(--radius-md); padding:0.5rem 0.75rem; ${o.is_active===false?'opacity:0.55;':''}">
                   <div>
                     <span style="font-weight:600; font-size:0.88rem;">${o.name}</span>
-                    <span style="font-size:0.75rem; color:var(--text-muted); margin-left:0.4rem;">${o.is_default ? '⭐ padrão' : ''} ${o.allows_half_half ? '• meio a meio' : ''} ${o.cumulative === false ? '• exclusivo' : ''}</span>
+                    <span style="font-size:0.75rem; color:var(--text-muted); margin-left:0.4rem;">${o.is_active===false?'• indisponível':''} ${o.is_default ? '⭐ padrão' : ''} ${o.allows_half_half ? '• meio a meio' : ''} ${o.cumulative === false ? '• exclusivo' : ''}</span>
                   </div>
                   <div style="display:flex; align-items:center; gap:0.5rem;">
                     <span style="font-weight:700; font-size:0.85rem; color:var(--primary);">${o.price_diff>0?'+ ':''}${formatCurrency(o.price_diff)}</span>
+                    <label title="Disponível no cardápio" style="display:flex; align-items:center; gap:0.25rem; font-size:0.72rem; white-space:nowrap;">
+                      <input type="checkbox" class="addon-option-active" data-id="${o.id}" ${o.is_active!==false?'checked':''} style="width:auto;" /> Disponível
+                    </label>
                     <button class="btn btn-secondary btn-sm btn-edit-addon-option" data-id="${o.id}" data-group="${group.id}" style="padding:0.2rem 0.4rem;">✏️</button>
                     <button class="btn btn-secondary btn-sm btn-delete-addon-option" data-id="${o.id}" style="padding:0.2rem 0.4rem; color:var(--status-closed);">✕</button>
                   </div>
@@ -2680,6 +2683,14 @@ async function renderAddons() {
   container.querySelectorAll('.btn-new-addon-option').forEach(b=> b.addEventListener('click', ()=> openAddonOptionModal(b.dataset.group)));
   container.querySelectorAll('.btn-edit-addon-option').forEach(b=> b.addEventListener('click', ()=> openAddonOptionModal(b.dataset.group, b.dataset.id)));
   container.querySelectorAll('.btn-delete-addon-option').forEach(b=> b.addEventListener('click', ()=> deleteAddonOption(b.dataset.id)));
+  container.querySelectorAll('.addon-option-active').forEach(input=>input.addEventListener('change', async()=>{
+    input.disabled=true;
+    const {error}=await addonOptionsApi.update(input.dataset.id,{is_active:input.checked});
+    if(error){showToast('Não foi possível atualizar a disponibilidade: '+error.message,'error');renderAddons();return;}
+    showToast(input.checked?'Opção disponível no cardápio.':'Opção pausada no cardápio.','success');
+    renderAddons();
+  }));
+  container.querySelectorAll('.addon-option-active').forEach(input=>input.addEventListener('click',event=>event.stopPropagation()));
 }
 
 function openAddonGroupModal(groupId=null){
@@ -2739,6 +2750,7 @@ async function openAddonOptionModal(groupId, optionId=null){
     document.getElementById('addonOptionForm').reset();
     document.getElementById('addonOptionOrderInput').value='1';
     document.getElementById('addonOptionPriceInput').value=formatCurrencyInput(0);
+    document.getElementById('addonOptionActiveInput').checked=true;
   } else {
     title.textContent='Editar Opção';
     const {data:groups}=await addonGroupsApi.list(currentStoreId);
@@ -2751,6 +2763,7 @@ async function openAddonOptionModal(groupId, optionId=null){
     document.getElementById('addonOptionDefaultInput').checked=!!o.is_default;
     document.getElementById('addonOptionHalfInput').checked=!!o.allows_half_half;
     document.getElementById('addonOptionCumulativeInput').checked=o.cumulative ?? true;
+    document.getElementById('addonOptionActiveInput').checked=o.is_active!==false;
   }
   modal.classList.add('active');
 }
@@ -2811,7 +2824,8 @@ document.getElementById('addonOptionForm').addEventListener('submit', async (e)=
     display_order: Number(document.getElementById('addonOptionOrderInput').value)||1,
     is_default: document.getElementById('addonOptionDefaultInput').checked,
     allows_half_half: document.getElementById('addonOptionHalfInput').checked,
-    cumulative: document.getElementById('addonOptionCumulativeInput').checked
+    cumulative: document.getElementById('addonOptionCumulativeInput').checked,
+    is_active: document.getElementById('addonOptionActiveInput').checked
   };
   showLoading(true);
   let error;
@@ -2842,6 +2856,9 @@ async function renderPizzaSizes() {
         <div style="font-weight:800;">${s.name} <span style="font-weight:400; font-size:0.75rem; color:var(--text-muted);">${s.slices} fatias • até ${s.max_flavors} sabor${s.max_flavors>1?'es':''} • ordem ${s.display_order} ${s.is_active?'':'• inativo'}</span></div>
       </div>
       <div style="display:flex; gap:0.4rem;">
+        <label title="Disponível no cardápio" style="display:flex; align-items:center; gap:0.3rem; margin-right:0.35rem; font-size:0.78rem;">
+          <input type="checkbox" class="pizza-size-active" data-id="${s.id}" ${s.is_active?'checked':''} style="width:auto;" /> Disponível
+        </label>
         <button class="btn btn-secondary btn-sm btn-edit-pizza-size" data-id="${s.id}">✏️</button>
         <button class="btn btn-secondary btn-sm btn-del-pizza-size" data-id="${s.id}" style="color:var(--status-closed);">🗑️</button>
       </div>
@@ -2849,6 +2866,13 @@ async function renderPizzaSizes() {
   `).join(''));
   container.querySelectorAll('.btn-edit-pizza-size').forEach(b=> b.addEventListener('click', ()=> openPizzaSizeModal(b.dataset.id)));
   container.querySelectorAll('.btn-del-pizza-size').forEach(b=> b.addEventListener('click', ()=> deletePizzaSize(b.dataset.id)));
+  container.querySelectorAll('.pizza-size-active').forEach(input=>input.addEventListener('change',async()=>{
+    input.disabled=true;
+    const {error}=await pizzaSizesApi.update(input.dataset.id,{is_active:input.checked});
+    if(error){showToast('Não foi possível atualizar a disponibilidade: '+error.message,'error');renderPizzaSizes();return;}
+    showToast(input.checked?'Tamanho disponível no cardápio.':'Tamanho pausado no cardápio.','success');
+    renderPizzaSizes();
+  }));
 }
 function openPizzaSizeModal(id=null){
   const modal=document.getElementById('pizzaSizeModalBackdrop');

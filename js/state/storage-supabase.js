@@ -91,7 +91,7 @@ class SupabaseStorageEngine {
       } else {
         const mapped = { extraGroups: [], crustGroups: [] };
         for (const g of addonsResult.data) {
-          const opts = (g.addon_options || []).map(o => ({
+          const opts = (g.addon_options || []).filter(o=>o.is_active!==false).map(o => ({
             id: o.id,
             name: o.name,
             price: Number(o.price_diff ?? o.price ?? 0),
@@ -105,7 +105,7 @@ class SupabaseStorageEngine {
           let kind = null;
           if (nameKey.includes('tamanho')) kind = 'sizes';
           else if (nameKey.includes('borda') || nameKey.includes('crust')) kind = 'crusts';
-          else if (nameKey.includes('extra') || nameKey.includes('adicional')) kind = 'extras';
+          else if (nameKey.includes('extra') || nameKey.includes('adicional') || nameKey.includes('acompanh') || nameKey.includes('molho')) kind = 'extras';
           const entry = { id: g.id, title: g.title || g.name, name: g.name, type: g.type, required: g.required, max_free: g.max_free ?? null, category_ids: g.category_ids || [], options: opts, kind };
           mapped[g.id] = entry;
           if (kind === 'extras') mapped.extraGroups.push(entry);

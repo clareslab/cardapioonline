@@ -5,3 +5,4 @@ Thumbs.db
 .audit-remote/
 supabase/.temp/
 dist/
+.publish-base-ref

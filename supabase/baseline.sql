@@ -22,6 +22,7 @@ create table public."addon_options" (
   "price_diff" numeric default 0 not null,
   "allows_half_half" boolean default false not null,
   "is_default" boolean default false not null,
+  "is_active" boolean default true not null,
   "display_order" integer default 1 not null,
   "created_at" timestamp with time zone default now() not null
 );

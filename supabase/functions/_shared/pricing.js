@@ -115,7 +115,7 @@ export function priceOrder(input, catalog) {
   const addon=(selection,kind)=>{
    if(!selection) return null;
    const a=addons.find(a=>a.id===selection.id);
-   if(!a || !String(a.group_name).toLowerCase().match(kind==='crust'?/borda|crust/:/extra|adicional/)) fail('Adicional inválido.');
+   if(!a || a.is_active===false || !String(a.group_name).toLowerCase().match(kind==='crust'?/borda|crust/:/extra|adicional|acompanh|molho/)) fail('Adicional inválido ou indisponível.');
    unit+=money(a.price_diff);
    return {id:a.id,name:a.name,price:Number(a.price_diff)};
   };

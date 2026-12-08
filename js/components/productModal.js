@@ -57,13 +57,13 @@ function setupProductModal() {
     const flavorIds = Array.isArray(product.allowed_flavor_ids) ? new Set(product.allowed_flavor_ids) : null;
     const crustGroups = allCrustGroups
       .filter(g => !g.category_ids?.length || (product.category_id && g.category_ids.includes(product.category_id)))
-      .map(g => ({...g, options:(g.options||[]).filter(o=>crustIds ? crustIds.has(o.id) : product.has_crusts!==false)}))
+      .map(g => ({...g, options:(g.options||[]).filter(o=>o.is_active!==false&&(crustIds ? crustIds.has(o.id) : product.has_crusts!==false))}))
       .filter(g=>g.options.length);
     const allExtraGroups = addonGroups.extraGroups || (addonGroups.extras ? [addonGroups.extras] : []);
     // Grupo vale para o produto se não tiver vínculo ou se a categoria do produto estiver vinculada
     const extraGroups = allExtraGroups
       .filter(g => !g.category_ids?.length || (product.category_id && g.category_ids.includes(product.category_id)))
-      .map(g=>({...g,options:(g.options||[]).filter(o=>extraIds?extraIds.has(o.id):product.has_extras!==false)}))
+      .map(g=>({...g,options:(g.options||[]).filter(o=>o.is_active!==false&&(extraIds?extraIds.has(o.id):product.has_extras!==false))}))
       .filter(g=>g.options.length);
     const cs = window.customerService;
     const pizzaSizes = product.is_pizza ? window.pizzaCatalog.sizes(product).map(r=>r.size) : [];
