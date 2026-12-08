@@ -70,11 +70,9 @@ Write-Host "Publicação iniciada para $commit ($Phase). Acompanhando o workflow
 $run = $null
 $deadline = [DateTime]::UtcNow.AddMinutes(45)
 while ([DateTime]::UtcNow -lt $deadline) {
-  $runs = Invoke-RestMethod -Uri "$api/runs?branch=main&event=workflow_dispatch&per_page=20" -Headers $headers
+  $runs = Invoke-RestMethod -Uri "$api/runs?branch=main&per_page=20" -Headers $headers
   $run = $runs.workflow_runs | Where-Object {
-    $_.path -eq ".github/workflows/$workflow" -and
-    $_.head_sha -eq $commit -and
-    [DateTime]::Parse($_.created_at).ToUniversalTime() -ge $startedAt.AddMinutes(-1)
+    $_.workflow_id -eq 341954397 -and $_.head_sha -eq $commit
   } | Select-Object -First 1
 
   if ($run) {
