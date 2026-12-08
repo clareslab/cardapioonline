@@ -51,10 +51,20 @@ function setupProductModal() {
   function openModal(product) {
     currentProduct = product;
     const addonGroups = window.appState.addonGroups || {};
-    const crustGroup = addonGroups.crusts;
+    const allCrustGroups = addonGroups.crustGroups || (addonGroups.crusts ? [addonGroups.crusts] : []);
+    const crustIds = Array.isArray(product.allowed_crust_option_ids) ? new Set(product.allowed_crust_option_ids) : null;
+    const extraIds = Array.isArray(product.allowed_extra_option_ids) ? new Set(product.allowed_extra_option_ids) : null;
+    const flavorIds = Array.isArray(product.allowed_flavor_ids) ? new Set(product.allowed_flavor_ids) : null;
+    const crustGroups = allCrustGroups
+      .filter(g => !g.category_ids?.length || (product.category_id && g.category_ids.includes(product.category_id)))
+      .map(g => ({...g, options:(g.options||[]).filter(o=>crustIds ? crustIds.has(o.id) : product.has_crusts!==false)}))
+      .filter(g=>g.options.length);
     const allExtraGroups = addonGroups.extraGroups || (addonGroups.extras ? [addonGroups.extras] : []);
     // Grupo vale para o produto se não tiver vínculo ou se a categoria do produto estiver vinculada
-    const extraGroups = allExtraGroups.filter(g => !g.category_ids?.length || (product.category_id && g.category_ids.includes(product.category_id)));
+    const extraGroups = allExtraGroups
+      .filter(g => !g.category_ids?.length || (product.category_id && g.category_ids.includes(product.category_id)))
+      .map(g=>({...g,options:(g.options||[]).filter(o=>extraIds?extraIds.has(o.id):product.has_extras!==false)}))
+      .filter(g=>g.options.length);
     const cs = window.customerService;
     const pizzaSizes = product.is_pizza ? window.pizzaCatalog.sizes(product).map(r=>r.size) : [];
     if(product.is_pizza&&!pizzaSizes.length){
@@ -72,12 +82,12 @@ function setupProductModal() {
     }
     selectedFlavors = [];
     selectedFraction = { label:'Inteira', value:1, numerator:1, denominator:1 };
-    selectedCrust = null;
+    selectedCrust = crustGroups.flatMap(g=>g.options).find(o=>o.is_default) || crustGroups.flatMap(g=>g.options).find(o=>o.price===0) || null;
     selectedExtras = [];
     quantity = 1;
     observation = '';
 
-    const allPizzas = (window.appState.products || []).filter(p => p.is_pizza && p.available !== false && p.id !== product.id);
+    const allPizzas = (window.appState.products || []).filter(p => p.is_pizza && p.available !== false && p.id !== product.id && (!flavorIds || flavorIds.has(p.id)));
 
     // Preço inicial para display
     const initialPrice = usePizzaSizes ? getPriceForProductSize(product, selectedSize) : Number(product.price || 0);
@@ -156,7 +166,7 @@ function setupProductModal() {
         ` : ''}
 
         <!-- Divisão em sabores (fluxo combinado - só quando Inteira) -->
-        ${product.is_pizza && usePizzaSizes ? `
+        ${product.is_pizza && usePizzaSizes && allPizzas.length ? `
           <div class="addon-group" id="flavorsGroup" style="${(selectedSize?.max_flavors||1) > 1 && selectedFraction.value===1 ? 'display:block;' : 'display:none;'}">
             <div class="addon-group-header">
               <span class="addon-group-title">🍕 Combinar sabores agora</span>
@@ -191,17 +201,17 @@ function setupProductModal() {
         ` : '')}
 
         <!-- Bordas -->
-        ${product.has_crusts && crustGroup ? `
+        ${crustGroups.length ? crustGroups.map(g=>`
           <div class="addon-group">
             <div class="addon-group-header">
-              <span class="addon-group-title">🧀 ${crustGroup.title}</span>
+              <span class="addon-group-title">🧀 ${g.title}</span>
               <span class="addon-group-required">Opcional</span>
             </div>
             <div class="addon-options-list">
-              ${crustGroup.options.map(opt => `
-                <div class="addon-option crust-option ${opt.price === 0 ? 'selected' : ''}" data-crust-id="${opt.id}" data-price="${opt.price}">
+              ${g.options.map(opt => `
+                <div class="addon-option crust-option ${selectedCrust?.id === opt.id ? 'selected' : ''}" data-crust-id="${opt.id}" data-price="${opt.price}">
                   <div class="addon-option-info">
-                    <input type="radio" name="crust" value="${opt.id}" ${opt.price === 0 ? 'checked' : ''} style="width: auto;" />
+                    <input type="radio" name="crust" value="${opt.id}" ${selectedCrust?.id === opt.id ? 'checked' : ''} style="width: auto;" />
                     <span style="font-size: 0.88rem; font-weight: 600;">${opt.name}</span>
                   </div>
                   <span class="addon-option-price">${opt.price > 0 ? '+ ' + (cs ? cs.formatCurrency(opt.price) : opt.price) : 'Grátis'}</span>
@@ -209,10 +219,10 @@ function setupProductModal() {
               `).join('')}
             </div>
           </div>
-        ` : ''}
+        `).join('') : ''}
 
         <!-- Extras (um bloco por grupo aplicável à categoria do produto) -->
-        ${product.has_extras && extraGroups.length ? extraGroups.map(g => `
+        ${extraGroups.length ? extraGroups.map(g => `
           <div class="addon-group" data-extra-group="${g.id}">
             <div class="addon-group-header">
               <span class="addon-group-title">🥓 ${g.title}</span>
@@ -263,7 +273,7 @@ function setupProductModal() {
       </div>
     `);
 
-    bindModalEvents(product, sizeGroup, crustGroup, extraGroups, allPizzas, pizzaSizes, usePizzaSizes);
+    bindModalEvents(product, sizeGroup, crustGroups, extraGroups, allPizzas, pizzaSizes, usePizzaSizes);
 
     modalBackdrop.classList.add('active');
     document.body.style.overflow = 'hidden';
@@ -302,7 +312,7 @@ function setupProductModal() {
     document.body.style.overflow = '';
   }
 
-  function bindModalEvents(product, sizeGroup, crustGroup, extraGroups, allPizzas, pizzaSizes, usePizzaSizes) {
+  function bindModalEvents(product, sizeGroup, crustGroups, extraGroups, allPizzas, pizzaSizes, usePizzaSizes) {
     const cs = window.customerService;
     const btnClose = modalContent.querySelector('#btnCloseProductModal');
     if (btnClose) btnClose.addEventListener('click', closeModal);
@@ -312,10 +322,6 @@ function setupProductModal() {
     const qtyDisplay = modalContent.querySelector('#modalQtyDisplay');
     const priceDisplay = modalContent.querySelector('#btnModalPriceTotal');
     const obsInput = modalContent.querySelector('#productObservation');
-
-    if (product.has_crusts && crustGroup) {
-      selectedCrust = crustGroup.options.find(o => o.price === 0) || null;
-    }
 
     function normFractionMode(v){
       if(v==='proportional'||v==='proporcional'||v==='average') return 'average';
@@ -527,7 +533,7 @@ function setupProductModal() {
         modalContent.querySelectorAll('.crust-option').forEach(o => { o.classList.remove('selected'); const radio=o.querySelector('input'); if(radio) radio.checked=false; });
         option.classList.add('selected'); const radio=option.querySelector('input'); if(radio) radio.checked=true;
         const crustId = option.dataset.crustId;
-        selectedCrust = crustGroup.options.find(o => o.id === crustId) || null;
+        selectedCrust = crustGroups.flatMap(g=>g.options).find(o => o.id === crustId) || null;
         updateModalTotal();
       });
     });

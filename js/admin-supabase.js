@@ -1139,6 +1139,10 @@ async function renderProducts() {
   const rowHtml = (prod) => {
     const catName = prod.categories?.name || (cats||[]).find(c => c.id === prod.category_id)?.name || 'Sem categoria';
     const codigoStr = prod.codigo ? String(prod.codigo).padStart(3,'0') : '—';
+    const crustCount=Array.isArray(prod.allowed_crust_option_ids)?prod.allowed_crust_option_ids.length:(prod.has_crusts?1:0);
+    const extraCount=Array.isArray(prod.allowed_extra_option_ids)?prod.allowed_extra_option_ids.length:(prod.has_extras?1:0);
+    const flavorCount=Array.isArray(prod.allowed_flavor_ids)?prod.allowed_flavor_ids.length:0;
+    const splitSizeCount=(priceResult.data||[]).filter(v=>v.product_id===prod.id&&Number(v.max_flavors||1)>1).length;
     const featuredBadge = prod.is_featured ? `<span style="background:linear-gradient(135deg,#ff8c00,#ffb800); color:#000; font-size:0.68rem; font-weight:800; padding:0.15rem 0.4rem; border-radius:999px; margin-left:0.35rem;">⭐ #${prod.featured_order||1} Carrossel</span>` : '';
     let fracBadge = '';
     if(prod.is_pizza){
@@ -1156,8 +1160,9 @@ async function renderProducts() {
             <div class="item-info-meta">
               ${catName} •
               <strong style="color: var(--secondary);">${formatCurrency(prod.base_price)}</strong>
-              ${prod.has_crusts ? ' • Borda' : ''}
-              ${prod.has_extras ? ' • Extras' : ''}
+              ${crustCount ? ` • ${crustCount} opção(ões) de borda` : ''}
+              ${extraCount ? ` • ${extraCount} adicional(is)` : ''}
+              ${prod.is_pizza ? ` • ${flavorCount} sabor(es) compatível(is)${splitSizeCount?` • divisão em ${splitSizeCount} tamanho(s)`:''}` : ''}
               ${fracBadge}
             </div>
           </div>
@@ -1219,6 +1224,48 @@ async function getNextCodigo() {
   return Math.max(...used) + 1;
 }
 
+function productAddonKind(group){
+  const name=`${group?.name||''} ${group?.title||''}`.toLowerCase();
+  if(/tamanho|size/.test(name)) return 'sizes';
+  if(/borda|crust/.test(name)) return 'crust';
+  return 'extra';
+}
+
+function renderProductCustomizationOptions(products, addonGroups, productId, selected={}){
+  const categoryId=document.getElementById('prodCategorySelect')?.value;
+  const isPizza=!!document.getElementById('prodIsPizzaInput')?.checked;
+  const flavorSection=document.getElementById('prodFlavorOptionsSection');
+  const flavorBox=document.getElementById('prodFlavorOptions');
+  const crustBox=document.getElementById('prodCrustOptions');
+  const extraBox=document.getElementById('prodExtraOptions');
+  if(!flavorBox||!crustBox||!extraBox) return;
+  flavorSection.style.display=isPizza?'block':'none';
+
+  const renderChecks=(items,className,emptyText)=>items.length?items.map(item=>`
+    <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; font-size:0.84rem; padding:0.25rem 0;">
+      <input type="checkbox" class="${className}" value="${item.id}" ${selected[className]?.includes(item.id)?'checked':''} style="width:auto;" />
+      <span>${item.label}</span>
+    </label>`).join(''):`<span class="form-help">${emptyText}</span>`;
+  const flavors=(products||[]).filter(p=>p.is_pizza&&p.id!==productId&&p.available!==false).map(p=>({id:p.id,label:p.name}));
+  flavorBox.innerHTML=window.safeHTML(renderChecks(flavors,'prodFlavorOption','Cadastre outra pizza para habilitar a divisão de sabores.'));
+
+  const eligibleGroups=(addonGroups||[]).filter(g=>!g.category_ids?.length||g.category_ids.includes(categoryId));
+  const groupsByKind={crust:[],extra:[]};
+  for(const group of eligibleGroups){
+    const kind=productAddonKind(group);
+    if(kind==='sizes') continue;
+    const options=(group.addon_options||[]).slice().sort((a,b)=>(a.display_order||0)-(b.display_order||0));
+    if(options.length) groupsByKind[kind].push({group,options});
+  }
+  const renderGroups=(kind,className,emptyText)=>groupsByKind[kind].length?groupsByKind[kind].map(({group,options})=>`
+    <div style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.5rem 0.65rem;">
+      <div style="font-size:0.8rem; font-weight:700; margin-bottom:0.25rem;">${group.title||group.name}</div>
+      ${renderChecks(options.map(o=>({id:o.id,label:`${o.name} · ${formatCurrency(o.price_diff??o.price??0)}`})),className,'Nenhuma opção cadastrada.')}
+    </div>`).join(''):`<span class="form-help">${emptyText}</span>`;
+  crustBox.innerHTML=window.safeHTML(renderGroups('crust','prodCrustOption','Cadastre grupos de bordas em Bordas & Extras.'));
+  extraBox.innerHTML=window.safeHTML(renderGroups('extra','prodExtraOption','Cadastre grupos de adicionais ou acompanhamentos em Bordas & Extras.'));
+}
+
 async function openProductModal(prodId = null) {
   const titleEl = document.getElementById('productModalTitle');
   const idInput = document.getElementById('prodEditId');
@@ -1230,8 +1277,6 @@ async function openProductModal(prodId = null) {
   const imgInput = document.getElementById('prodImageInput');
   const imgCurrent = document.getElementById('prodImageCurrentUrl');
   const isPizzaInput = document.getElementById('prodIsPizzaInput');
-  const crustsInput = document.getElementById('prodHasCrustsInput');
-  const extrasInput = document.getElementById('prodHasExtrasInput');
   const availInput = document.getElementById('prodAvailableInput');
   const featuredInput = document.getElementById('prodIsFeaturedInput');
   const featuredOrderInput = document.getElementById('prodFeaturedOrderInput');
@@ -1284,6 +1329,11 @@ async function openProductModal(prodId = null) {
   attachCurrencyMask(priceInput);
 
   await updateCategoryDropdowns();
+  const [{data: customizationProducts=[]},{data: customizationGroups=[]}] = await Promise.all([
+    productsApi.listAdmin(currentStoreId),
+    addonGroupsApi.list(currentStoreId)
+  ]);
+  let selectedCustomization={prodFlavorOption:[],prodCrustOption:[],prodExtraOption:[]};
 
   if (prodId) {
     titleEl.textContent = 'Editar Produto';
@@ -1300,8 +1350,13 @@ async function openProductModal(prodId = null) {
       if (prod.image_url) showPreview('prodImagePreview', prod.image_url);
       else previewContainer.innerHTML = window.safeHTML('');
       isPizzaInput.checked = !!prod.is_pizza;
-      crustsInput.checked = !!prod.has_crusts;
-      extrasInput.checked = !!prod.has_extras;
+      const groupsForCategory=customizationGroups.filter(g=>!g.category_ids?.length||g.category_ids.includes(prod.category_id));
+      const allOptions=kind=>groupsForCategory.filter(g=>productAddonKind(g)===kind).flatMap(g=>g.addon_options||[]).map(o=>o.id);
+      selectedCustomization={
+        prodFlavorOption:Array.isArray(prod.allowed_flavor_ids)?prod.allowed_flavor_ids:(prod.is_pizza?customizationProducts.filter(p=>p.is_pizza&&p.id!==prodId).map(p=>p.id):[]),
+        prodCrustOption:Array.isArray(prod.allowed_crust_option_ids)?prod.allowed_crust_option_ids:(prod.has_crusts?allOptions('crust'):[]),
+        prodExtraOption:Array.isArray(prod.allowed_extra_option_ids)?prod.allowed_extra_option_ids:(prod.has_extras!==false?allOptions('extra'):[])
+      };
       availInput.checked = prod.available !== false;
       if(fracModeInput) fracModeInput.value = normFractionMode(prod.fraction_pricing_mode);
       syncFractionUI();
@@ -1349,8 +1404,7 @@ async function openProductModal(prodId = null) {
     imgCurrent.value = '';
     previewContainer.innerHTML = window.safeHTML('');
     isPizzaInput.checked = false;
-    crustsInput.checked = true;
-    extrasInput.checked = true;
+    selectedCustomization={prodFlavorOption:[],prodCrustOption:[],prodExtraOption:[]};
     availInput.checked = true;
     if(fracModeInput) fracModeInput.value = 'max';
     syncFractionUI();
@@ -1387,7 +1441,10 @@ async function openProductModal(prodId = null) {
       document.getElementById('prodPriceInput').parentElement.style.display='block';
     }
     syncFractionUI();
+    renderProductCustomizationOptions(customizationProducts,customizationGroups,prodId,selectedCustomization);
   };
+  catSelect.onchange=()=>renderProductCustomizationOptions(customizationProducts,customizationGroups,prodId,selectedCustomization);
+  renderProductCustomizationOptions(customizationProducts,customizationGroups,prodId,selectedCustomization);
 
   imgInput.onchange = (e) => {
     const file = e.target.files?.[0];
@@ -1435,7 +1492,7 @@ document.getElementById('productForm').addEventListener('submit', async (e) => {
   const fields=[...document.querySelectorAll('#prodSizePricesFields input[data-size-id]')];
   const fixedBySize={};
   document.querySelectorAll('#prodSizePricesFields input[data-fixed-for]').forEach(inp=>{ fixedBySize[inp.dataset.fixedFor]=inp.value; });
-  const validation=validateProductPrices(isPizza,document.getElementById('prodAvailableInput').checked,fields.map(f=>({id:f.dataset.sizeId,active:f.dataset.active==='true',value:f.value,fixed:fixedBySize[f.dataset.sizeId]})),{requireFixed});
+  const validation=validateProductPrices(isPizza,document.getElementById('prodAvailableInput').checked,fields.map(f=>({id:f.dataset.sizeId,active:f.dataset.active==='true',value:f.value,fixed:fixedBySize[f.dataset.sizeId],maxFlavors:Number(document.querySelector(`#prodSizePricesFields select[data-max-flavors="${f.dataset.sizeId}"]`)?.value||1)})),{requireFixed});
   fields.forEach(f=>{
     const error=validation.errors[f.dataset.sizeId]||'';
     f.setCustomValidity(error);
@@ -1454,6 +1511,8 @@ document.getElementById('productForm').addEventListener('submit', async (e) => {
       if(validation.errors[badField.dataset.sizeId]) badField.focus();
       else document.querySelector(`#prodSizePricesFields input[data-fixed-for="${badField.dataset.sizeId}"]`)?.focus();
     }
+    const badFlavors=fields.find(f=>validation.errors['flavors-'+f.dataset.sizeId]);
+    if(badFlavors) document.querySelector(`#prodSizePricesFields select[data-max-flavors="${badFlavors.dataset.sizeId}"]`)?.focus();
     return;
   }
 
@@ -1520,8 +1579,11 @@ document.getElementById('productForm').addEventListener('submit', async (e) => {
     description: document.getElementById('prodDescriptionInput').value.trim(),
     image_url: imageUrl,
     is_pizza: isPizza,
-    has_crusts: document.getElementById('prodHasCrustsInput').checked,
-    has_extras: document.getElementById('prodHasExtrasInput').checked,
+    allowed_flavor_ids: isPizza?[...document.querySelectorAll('.prodFlavorOption:checked')].map(el=>el.value):[],
+    allowed_crust_option_ids: [...document.querySelectorAll('.prodCrustOption:checked')].map(el=>el.value),
+    allowed_extra_option_ids: [...document.querySelectorAll('.prodExtraOption:checked')].map(el=>el.value),
+    has_crusts: document.querySelectorAll('.prodCrustOption:checked').length>0,
+    has_extras: document.querySelectorAll('.prodExtraOption:checked').length>0,
     available: document.getElementById('prodAvailableInput').checked,
     is_featured: wantFeatured,
     featured_order: Number(document.getElementById('prodFeaturedOrderInput').value) || 1,
@@ -1544,7 +1606,7 @@ document.getElementById('productForm').addEventListener('submit', async (e) => {
           showToast('⚠️ Produto salvo, mas sem regra da dividida — rode a migration product_fraction_pricing no Supabase', 'info');
         } else if(effFracMode==='fixed'){
           // RPC sem suporte a fixo por tamanho ignora os valores — tenta gravar direto
-          const rows = validation.prices.map(p=>({ product_id: savedId, size_id: p.size_id, price: p.price, fraction_fixed_price: p.fraction_fixed_price }));
+          const rows = validation.prices.map(p=>({ product_id: savedId, size_id: p.size_id, price: p.price, fraction_fixed_price: p.fraction_fixed_price, max_flavors:p.max_flavors }));
           const { error: fixedErr } = await supabase.from('product_size_prices').upsert(rows, { onConflict: 'product_id,size_id' });
           if(fixedErr && /fraction_fixed/i.test(fixedErr.message||'')){
             console.warn('Coluna fraction_fixed_price ainda não existe:', fixedErr.message);
@@ -1600,8 +1662,12 @@ function sheetRowHtml(p, cats, sizes, priceOf){
     const row = priceOf(p.id, s.id);
     const priceVal = row?.price !== undefined && row?.price !== null ? formatCurrencyInput(row.price) : '';
     const fixedVal = row?.fraction_fixed_price != null ? formatCurrencyInput(row.fraction_fixed_price) : '';
+    const maxFlavors = Number(row?.max_flavors ?? s.max_flavors ?? 1);
     return `<td>
       <input class="sheet-cell-price" data-size-id="${s.id}" data-active="${s.is_active}" value="${priceVal}" placeholder="—" inputmode="decimal" />
+      <select class="sheet-cell-price" data-max-flavors="${s.id}" aria-label="Máximo de sabores para ${s.name}" style="width:100%; margin-top:0.25rem;">
+        ${[1,2,3,4].map(n=>`<option value="${n}" ${maxFlavors===n?'selected':''}>${n===1?'Não dividir':`${n} sabores`}</option>`).join('')}
+      </select>
       <div class="prod-fixed-wrap" data-fixed-wrap="${s.id}" style="display:${mode==='fixed'?'block':'none'}; margin-top:0.25rem;">
         <span class="sheet-fixed-sub">🏷️ Fixo</span>
         <input class="sheet-cell-price" data-fixed-for="${s.id}" value="${fixedVal}" placeholder="0,00" inputmode="decimal" />
@@ -1690,7 +1756,7 @@ async function renderSpreadsheet(){
     <tbody>${filtered.map(p=>sheetRowHtml(p, cats, sizes, priceOf)).join('')}</tbody>
   </table>`);
 
-  container.querySelectorAll('input[data-f], input[data-size-id], input[data-fixed-for], select[data-f]').forEach(el=>{
+  container.querySelectorAll('input[data-f], input[data-size-id], input[data-fixed-for], select[data-f], select[data-max-flavors]').forEach(el=>{
     el.addEventListener('input', ()=> sheetMarkDirty(el));
     el.addEventListener('change', ()=> sheetMarkDirty(el));
   });
@@ -1752,7 +1818,7 @@ async function saveSpreadsheetRow(prodId){
     const fields = [...tr.querySelectorAll('input[data-size-id]')];
     const fixedBy = {};
     tr.querySelectorAll('input[data-fixed-for]').forEach(i=>{ fixedBy[i.dataset.fixedFor]=i.value; });
-    const v = validateProductPrices(isPizza, available, fields.map(f=>({id:f.dataset.sizeId, active:f.dataset.active==='true', value:f.value, fixed:fixedBy[f.dataset.sizeId]})), {requireFixed: fracMode==='fixed'});
+    const v = validateProductPrices(isPizza, available, fields.map(f=>({id:f.dataset.sizeId, active:f.dataset.active==='true', value:f.value, fixed:fixedBy[f.dataset.sizeId], maxFlavors:Number(tr.querySelector(`select[data-max-flavors="${f.dataset.sizeId}"]`)?.value||1)})), {requireFixed: fracMode==='fixed'});
     fields.forEach(f=>{
       if(v.errors[f.dataset.sizeId]) sheetCellError(f, v.errors[f.dataset.sizeId]);
       const fin = tr.querySelector(`input[data-fixed-for="${f.dataset.sizeId}"]`);
@@ -1780,6 +1846,9 @@ async function saveSpreadsheetRow(prodId){
     is_pizza: isPizza,
     has_crusts: !!orig.has_crusts,
     has_extras: orig.has_extras !== false,
+    allowed_flavor_ids: Array.isArray(orig.allowed_flavor_ids) ? orig.allowed_flavor_ids : [],
+    allowed_crust_option_ids: category_id === orig.category_id && Array.isArray(orig.allowed_crust_option_ids) ? orig.allowed_crust_option_ids : [],
+    allowed_extra_option_ids: category_id === orig.category_id && Array.isArray(orig.allowed_extra_option_ids) ? orig.allowed_extra_option_ids : [],
     available,
     is_featured: !!orig.is_featured,
     featured_order: Number(orig.featured_order) || 1,
@@ -1799,7 +1868,7 @@ async function saveSpreadsheetRow(prodId){
       if(noFracCol){
         showToast('⚠️ Salvo sem regra da dividida — rode a migration product_fraction_pricing', 'info');
       } else if(isPizza && sheetFracMode==='fixed'){
-        const rows = prices.map(p=>({ product_id: savedId, size_id: p.size_id, price: p.price, fraction_fixed_price: p.fraction_fixed_price }));
+        const rows = prices.map(p=>({ product_id: savedId, size_id: p.size_id, price: p.price, fraction_fixed_price: p.fraction_fixed_price, max_flavors:p.max_flavors }));
         const { error: fixedErr } = await supabase.from('product_size_prices').upsert(rows, { onConflict: 'product_id,size_id' });
         if(fixedErr && /fraction_fixed/i.test(fixedErr.message||'')){
           showToast('⚠️ Salvo sem fixo por tamanho — rode a migration product_size_fraction_fixed', 'info');
@@ -2841,18 +2910,21 @@ async function renderProdSizePrices(productId){
   document.getElementById('prodSizePricesError').textContent='';
   const {data:sizes,error:sizeError}=await pizzaSizesApi.listAll(currentStoreId);
   if(sizeError){document.getElementById('prodSizePricesError').textContent='Falha ao carregar tamanhos. Reabra o produto.';return;}
-  let pricesMap={}, fixedMap={};
+  let pricesMap={}, fixedMap={}, maxFlavorsMap={};
   if(productId){
     const {data:prices,error}=await productSizePricesApi.listByProduct(productId);
     if(error){document.getElementById('prodSizePricesError').textContent='Falha ao carregar preços. Reabra o produto.';return;}
-    (prices||[]).forEach(p=>{pricesMap[p.size_id]=p.price; if(p.fraction_fixed_price!=null) fixedMap[p.size_id]=p.fraction_fixed_price;});
+    (prices||[]).forEach(p=>{pricesMap[p.size_id]=p.price; if(p.fraction_fixed_price!=null) fixedMap[p.size_id]=p.fraction_fixed_price; if(p.max_flavors!=null) maxFlavorsMap[p.size_id]=Number(p.max_flavors);});
   }
   container.dataset.loaded='true';
   if(!sizes?.length){container.textContent='Cadastre tamanhos em Tamanhos Pizza primeiro.';return;}
   const showFixed = document.getElementById('prodFractionModeInput')?.value==='fixed';
   container.innerHTML = window.safeHTML(sizes.map(s=>`
     <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.15rem;">
-      <span style="flex:1; font-size:0.85rem; font-weight:600;">${s.name} — ${s.is_active ? 'Ativo' : 'Inativo (não conta para disponibilidade)'} <span style="color:var(--text-muted); font-weight:400;">(${s.slices}f • ${s.max_flavors} sab)</span></span>
+      <span style="flex:1; font-size:0.85rem; font-weight:600;">${s.name} — ${s.is_active ? 'Ativo' : 'Inativo (não conta para disponibilidade)'} <span style="color:var(--text-muted); font-weight:400;">(${s.slices} fatias)</span></span>
+      <select data-max-flavors="${s.id}" aria-label="Máximo de sabores para ${s.name}" title="Limite deste produto neste tamanho" style="width:9.5rem; padding:0.45rem; font-size:0.78rem;">
+        ${[1,2,3,4].map(n=>`<option value="${n}" ${Number(maxFlavorsMap[s.id]??(pricesMap[s.id]!==undefined?s.max_flavors:1))===n?'selected':''}>${n===1?'Não dividir':`${n} sabores`}</option>`).join('')}
+      </select>
       <input type="text" inputmode="decimal" placeholder="Não oferecido" title="Preço normal" data-active="${s.is_active}" aria-describedby="price-error-${s.id}" data-size-id="${s.id}" value="${pricesMap[s.id]!==undefined ? formatCurrencyInput(pricesMap[s.id]) : ''}" style="width:110px; text-align:right;" />
     </div>
     <div class="prod-fixed-wrap" data-fixed-wrap="${s.id}" style="display:${showFixed?'flex':'none'}; align-items:center; gap:0.5rem; margin-bottom:0.4rem;">

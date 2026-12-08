@@ -10,6 +10,11 @@ export function priceOrder(input, catalog) {
  const {store,settings={},products=[],sizes=[],prices=[],addons=[],offers=[],neighborhoods=[]}=catalog;
  if(!Array.isArray(input.items)||!input.items.length||input.items.length>50) fail('Sacola inválida.');
  const product=id=>products.find(p=>p.id===id&&p.available!==false)||fail('Produto indisponível.');
+ const productMaxFlavors=(p,size)=>{
+  const row=prices.find(v=>v.product_id===p.id&&v.size_id===size?.id);
+  const value=Number(row?.max_flavors);
+  return Number.isInteger(value)&&value>=1&&value<=4?value:(Number(size?.max_flavors)||1);
+ };
  const price=(p,size)=>{
   if(!p.is_pizza) return money(p.base_price);
   if(!size) fail('Selecione um tamanho válido para a pizza.');
@@ -84,8 +89,13 @@ export function priceOrder(input, catalog) {
   if(p.is_pizza&&!size) fail('Selecione um tamanho válido para a pizza.');
   if(!p.is_pizza&&raw.size!=null) fail('Tamanho inválido para o produto.');
   const flavorIds=raw.flavorIds||[];
-  if(!Array.isArray(flavorIds)||flavorIds.length>3||flavorIds.length>(size?.max_flavors||1)-1) fail('Sabores inválidos.');
-  const flavors=flavorIds.map(id=>{const f=product(id);if(!f.is_pizza) fail('Sabor inválido.');return f;});
+  const maxFlavors=productMaxFlavors(p,size);
+  if(!Array.isArray(flavorIds)||flavorIds.length>3||flavorIds.length>maxFlavors-1) fail('Sabores inválidos.');
+  const flavors=flavorIds.map(id=>{
+   const f=product(id);
+   if(!f.is_pizza||(Array.isArray(p.allowed_flavor_ids)&&!p.allowed_flavor_ids.includes(id))) fail('Sabor não permitido para este produto.');
+   return f;
+  });
   // Pizza inteira combinada (legado): com parte fixa, soma as parcelas
   // (fixa: fixo×(quota/0,5); demais: preço×quota); senão, mais cara ou média.
   let unit;
@@ -109,9 +119,9 @@ export function priceOrder(input, catalog) {
    unit+=money(a.price_diff);
    return {id:a.id,name:a.name,price:Number(a.price_diff)};
   };
-  if(raw.crust&&!p.has_crusts) fail('Borda não permitida.');
-  if(raw.extras?.length&&!p.has_extras) fail('Adicionais não permitidos.');
   if(!Array.isArray(raw.extras||[])||(raw.extras||[]).length>30||new Set((raw.extras||[]).map(x=>x.id)).size!==(raw.extras||[]).length) fail('Adicionais inválidos.');
+  if(raw.crust&&(Array.isArray(p.allowed_crust_option_ids)?!p.allowed_crust_option_ids.includes(raw.crust.id):!p.has_crusts)) fail('Borda não permitida.');
+  if(raw.extras?.length&&(Array.isArray(p.allowed_extra_option_ids)?raw.extras.some(x=>!p.allowed_extra_option_ids.includes(x.id)):!p.has_extras)) fail('Adicionais não permitidos.');
    const crust=addon(raw.crust,'crust');
    // Extras: vínculo com a categoria do produto, quantidade (cumulativos),
    // exclusividade (não cumulativos) e limite de gratuitos por grupo (em unidades).
@@ -151,14 +161,14 @@ export function priceOrder(input, catalog) {
   if(typeof fraction!=='number'||![1,0.5,1/3,0.25].includes(fraction)) fail('Fração inválida.');
   const denominator=Math.round(1/fraction);
   if(![1,2,3,4].includes(denominator)||Math.abs(1/denominator-fraction)>0.00001) fail('Fração inválida.');
-  if(denominator>1&&(!p.is_pizza||!size||denominator>size.max_flavors||flavors.length)) fail('Fração não permitida.');
+  if(denominator>1&&(!p.is_pizza||!size||denominator>productMaxFlavors(p,size)||flavors.length)) fail('Fração não permitida.');
   const label=denominator===1?'':`1/${denominator} `;
   const item={productId:p.id,productName:label+[p.name,...flavors.map(f=>f.name)].join(' + ')+(size?' ['+size.name+']':''),productCodigo:p.codigo,
    size:size?{id:size.id,name:size.name}:null,flavorIds,quantity:qty,fractionValue:fraction,unitPrice:unit/100,crust,extras,observation,itemTotal:Math.round(unit*qty*fraction)/100};
   if(denominator>1){
    const cfg=productFractionConfig(p,size?.id);
    const entries=fractionGroups.get(size.id)||[];
-   for(let i=0;i<qty;i++) entries.push({item,unit,units:12/denominator,mode:cfg.mode,fixedCents:cfg.fixedCents});
+   for(let i=0;i<qty;i++) entries.push({item,productId:p.id,allowedFlavorIds:Array.isArray(p.allowed_flavor_ids)?p.allowed_flavor_ids:null,unit,units:12/denominator,mode:cfg.mode,fixedCents:cfg.fixedCents});
    fractionGroups.set(size.id,entries);
   }
   return item;
@@ -168,12 +178,16 @@ export function priceOrder(input, catalog) {
   entries.forEach(e=>e.item.itemTotal=0);
   const remaining=entries.slice().sort((a,b)=>b.unit-a.unit);
   while(remaining.length){
-   let units=0;const pizza=[];
-   while(units<12){
-    const index=remaining.findIndex(e=>e.units<=12-units);
-    if(index<0) fail('Combinação de frações inválida.');
-    const [part]=remaining.splice(index,1);pizza.push(part);units+=part.units;
+   let pizza=null;
+   for(const anchor of remaining){
+    const compatible=remaining.filter(e=>e.productId===anchor.productId||anchor.allowedFlavorIds===null||anchor.allowedFlavorIds.includes(e.productId));
+    let units=0;const candidate=[];
+    for(const part of compatible){if(part.units<=12-units){candidate.push(part);units+=part.units;}if(units===12)break;}
+    if(units===12){pizza=candidate;break;}
    }
+   if(!pizza) fail('Combinação de sabores não permitida para os produtos selecionados.');
+   const chosen=new Set(pizza);
+   for(let i=remaining.length-1;i>=0;i--) if(chosen.has(remaining[i])) remaining.splice(i,1);
    // Regra da pizza: fixo > mais cara > média (por produto)
    const whole=priceFractionalPizzaCents(pizza);
    let assigned=0;

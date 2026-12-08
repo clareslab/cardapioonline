@@ -5,7 +5,10 @@ window.pizzaCatalog={
   const prices=window.appState?.productSizePrices||window.storage?.getProductSizePrices?.(product.id)||[];
   return sizes.filter(s=>s.is_active!==false).sort((a,b)=>(a.display_order||0)-(b.display_order||0)).flatMap(s=>{
    const row=prices.find(p=>p.product_id===product.id&&p.size_id===s.id);
-   return row&&typeof row.price==='number'&&Number.isFinite(row.price)&&row.price>0?[{size:s,price:row.price}]:[];
+   if(!row||typeof row.price!=='number'||!Number.isFinite(row.price)||row.price<=0)return [];
+   const maxFlavors=Number(row.max_flavors);
+   const productSize={...s,max_flavors:Number.isInteger(maxFlavors)&&maxFlavors>=1&&maxFlavors<=4?maxFlavors:(Number(s.max_flavors)||1)};
+   return [{size:productSize,price:row.price}];
   });
  }
 };

@@ -807,19 +807,24 @@
           </div>
 
           <div style="background: var(--bg-input); padding: 0.85rem; border-radius: var(--radius-md); border: 1px solid var(--border); margin-bottom: 1rem;">
-            <div class="form-label" style="margin-bottom: 0.5rem;">Tipo de Produto:</div>
+            <div class="form-label" style="margin-bottom: 0.5rem;">Personalização deste produto</div>
             <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; margin-bottom: 0.4rem; cursor: pointer;">
               <input type="checkbox" id="prodIsPizzaInput" style="width: auto;" />
-              Permite dividir sabores (Pizza)
+              Pizza (usa tamanhos e preços por tamanho)
             </label>
-            <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; margin-bottom: 0.4rem; cursor: pointer;">
-              <input type="checkbox" id="prodHasCrustsInput" style="width: auto;" />
-              Permite escolher Borda Recheada (Catupiry, Cheddar, etc.)
-            </label>
-            <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; cursor: pointer;">
-              <input type="checkbox" id="prodHasExtrasInput" style="width: auto;" />
-              Permite escolher Adicionais Extras (Bacon, Queijo extra, etc.)
-            </label>
+            <div id="prodFlavorOptionsSection" style="display:none; margin-top:0.75rem; padding-top:0.75rem; border-top:1px solid var(--border);">
+              <div style="font-size:0.88rem; font-weight:700; margin-bottom:0.25rem;">Sabores permitidos na divisão</div>
+              <div class="form-help" style="margin-bottom:0.45rem;">Escolha quais pizzas podem combinar com esta. O limite por tamanho fica nos preços abaixo.</div>
+              <div id="prodFlavorOptions" style="display:flex; flex-direction:column; gap:0.35rem; max-height:9rem; overflow:auto;"></div>
+            </div>
+            <div style="margin-top:0.75rem; padding-top:0.75rem; border-top:1px solid var(--border);">
+              <div style="font-size:0.88rem; font-weight:700; margin-bottom:0.25rem;">Bordas disponíveis</div>
+              <div id="prodCrustOptions" style="display:flex; flex-direction:column; gap:0.5rem; max-height:10rem; overflow:auto;"></div>
+            </div>
+            <div style="margin-top:0.75rem; padding-top:0.75rem; border-top:1px solid var(--border);">
+              <div style="font-size:0.88rem; font-weight:700; margin-bottom:0.25rem;">Adicionais e acompanhamentos disponíveis</div>
+              <div id="prodExtraOptions" style="display:flex; flex-direction:column; gap:0.5rem; max-height:12rem; overflow:auto;"></div>
+            </div>
           </div>
 
           <div id="prodFractionPricingContainer" style="display:none; background: var(--bg-input); padding: 0.85rem; border-radius: var(--radius-md); border: 1px solid var(--border); margin-bottom: 1rem;">

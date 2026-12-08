@@ -163,7 +163,8 @@ create table public."pizza_sizes" (
 create table public."product_size_prices" (
   "product_id" uuid not null,
   "size_id" uuid not null,
-  "price" numeric not null
+  "price" numeric not null,
+  "max_flavors" smallint default 1 not null
 );
 create table public."products" (
   "id" uuid default uuid_generate_v4() not null,
@@ -176,6 +177,9 @@ create table public."products" (
   "is_pizza" boolean default false not null,
   "has_crusts" boolean default true not null,
   "has_extras" boolean default true not null,
+  "allowed_flavor_ids" uuid[] default '{}'::uuid[] not null,
+  "allowed_crust_option_ids" uuid[] default '{}'::uuid[] not null,
+  "allowed_extra_option_ids" uuid[] default '{}'::uuid[] not null,
   "available" boolean default true not null,
   "display_order" integer default 1 not null,
   "created_at" timestamp with time zone default now() not null,
@@ -353,6 +357,7 @@ alter table public."invites" add constraint "invites_token_key" UNIQUE (token);
 alter table public."pizza_sizes" add constraint "pizza_sizes_max_flavors_check" CHECK (((max_flavors >= 1) AND (max_flavors <= 4)));
 alter table public."pizza_sizes" add constraint "pizza_sizes_pkey" PRIMARY KEY (id);
 alter table public."product_size_prices" add constraint "product_size_prices_price_check" CHECK ((price >= (0)::numeric));
+alter table public."product_size_prices" add constraint "product_size_prices_max_flavors_check" CHECK ((max_flavors >= 1) AND (max_flavors <= 4));
 alter table public."product_size_prices" add constraint "product_size_prices_pkey" PRIMARY KEY (product_id, size_id);
 alter table public."promotions" add constraint "promotions_promo_type_check" CHECK ((promo_type = ANY (ARRAY['hero'::text, 'combo'::text, 'weekday'::text, 'bundle'::text])));
 alter table public."promotions" add constraint "promotions_pkey" PRIMARY KEY (id);
@@ -565,7 +570,7 @@ CREATE VIEW public.v_store_menu WITH (security_invoker = true) AS
     s.cover_url,
     s.default_delivery_fee,
     s.min_order_value,
-    json_agg(json_build_object('id', c.id, 'name', c.name, 'order', c.display_order, 'products', ( SELECT json_agg(json_build_object('id', p.id, 'name', p.name, 'description', p.description, 'price', p.base_price, 'image', p.image_url, 'is_pizza', p.is_pizza, 'has_crusts', p.has_crusts, 'has_extras', p.has_extras, 'available', p.available, 'order', p.display_order) ORDER BY p.display_order) AS json_agg
+    json_agg(json_build_object('id', c.id, 'name', c.name, 'order', c.display_order, 'products', ( SELECT json_agg(json_build_object('id', p.id, 'name', p.name, 'description', p.description, 'price', p.base_price, 'image', p.image_url, 'is_pizza', p.is_pizza, 'has_crusts', p.has_crusts, 'has_extras', p.has_extras, 'allowed_flavor_ids', p.allowed_flavor_ids, 'allowed_crust_option_ids', p.allowed_crust_option_ids, 'allowed_extra_option_ids', p.allowed_extra_option_ids, 'available', p.available, 'order', p.display_order) ORDER BY p.display_order) AS json_agg
            FROM products p
           WHERE ((p.category_id = c.id) AND (p.available = true)))) ORDER BY c.display_order) AS categories
    FROM (stores s
