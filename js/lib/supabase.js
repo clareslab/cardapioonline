@@ -92,6 +92,11 @@ export const auth = {
     return user;
   },
 
+  // Troca a senha do usuário autenticado.
+  async updatePassword(password) {
+    return supabase.auth.updateUser({ password });
+  },
+
   // Observer de mudanças de auth
   onAuthStateChange(callback) {
     return supabase.auth.onAuthStateChange(callback);

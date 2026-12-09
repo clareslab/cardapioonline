@@ -446,6 +446,48 @@ async function initAuth() {
     await auth.signOut();
   });
 
+  const changePasswordModal=document.getElementById('changePasswordModalBackdrop');
+  const changePasswordForm=document.getElementById('changePasswordForm');
+  const closePasswordModal=()=>{
+    changePasswordModal.classList.remove('active');
+    changePasswordForm.reset();
+    document.getElementById('changePasswordError').textContent='';
+  };
+  document.getElementById('changePasswordBtn').addEventListener('click',()=>{
+    document.getElementById('changePasswordError').textContent='';
+    changePasswordForm.reset();
+    changePasswordModal.classList.add('active');
+    document.getElementById('newAccountPassword').focus();
+  });
+  document.getElementById('btnCloseChangePassword').addEventListener('click',closePasswordModal);
+  document.getElementById('btnCancelChangePassword').addEventListener('click',closePasswordModal);
+  changePasswordModal.addEventListener('click',event=>{
+    if(event.target===changePasswordModal) closePasswordModal();
+  });
+  changePasswordForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const password=document.getElementById('newAccountPassword').value;
+    const confirmation=document.getElementById('confirmAccountPassword').value;
+    const errorEl=document.getElementById('changePasswordError');
+    const submitBtn=document.getElementById('btnSubmitChangePassword');
+    errorEl.textContent='';
+    if(password.length<6){errorEl.textContent='A senha precisa ter pelo menos 6 caracteres.';return;}
+    if(password!==confirmation){errorEl.textContent='As senhas não coincidem.';return;}
+    submitBtn.disabled=true;
+    submitBtn.textContent='Salvando...';
+    try{
+      const {error}=await auth.updatePassword(password);
+      if(error) throw error;
+      closePasswordModal();
+      showToast('Senha alterada com sucesso.','success');
+    }catch(error){
+      errorEl.textContent=error?.message||'Não foi possível alterar a senha. Tente novamente.';
+    }finally{
+      submitBtn.disabled=false;
+      submitBtn.textContent='Salvar senha';
+    }
+  });
+
   // Leave the auth callback before performing Supabase queries.
   auth.onAuthStateChange((event, session) => {
     if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user) {
