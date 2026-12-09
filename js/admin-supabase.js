@@ -1682,7 +1682,7 @@ async function deleteProduct(prodId) {
 }
 
 // ============================================
-// PLANILHA (edição rápida em tabela)
+// PLANILHA (edição rápida em cards)
 // ============================================
 
 function sheetNormMode(v){
@@ -1692,57 +1692,101 @@ function sheetNormMode(v){
 }
 
 function sheetEsc(v){
-  return String(v ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  return String(v ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
-function sheetRowHtml(p, cats, sizes, priceOf){
+function sheetCardHtml(p, cats, sizes, priceOf){
   const isPizza = !!p.is_pizza;
   const mode = sheetNormMode(p.fraction_pricing_mode);
-  const catOptions = (cats||[]).map(c=>`<option value="${c.id}"${c.id===p.category_id?' selected':''}>${c.name}</option>`).join('');
-  const sizeCells = (sizes||[]).map(s=>{
-    if(!isPizza) return `<td style="color:var(--text-muted); text-align:center;">—</td>`;
-    const row = priceOf(p.id, s.id);
-    const priceVal = row?.price !== undefined && row?.price !== null ? formatCurrencyInput(row.price) : '';
-    const fixedVal = row?.fraction_fixed_price != null ? formatCurrencyInput(row.fraction_fixed_price) : '';
-    const maxFlavors = Number(row?.max_flavors ?? s.max_flavors ?? 1);
-    return `<td>
-      <input class="sheet-cell-price" data-size-id="${s.id}" data-active="${s.is_active}" value="${priceVal}" placeholder="—" inputmode="decimal" />
-      <select class="sheet-cell-price" data-max-flavors="${s.id}" aria-label="Máximo de sabores para ${s.name}" style="width:100%; margin-top:0.25rem;">
-        ${[1,2,3,4].map(n=>`<option value="${n}" ${maxFlavors===n?'selected':''}>${n===1?'Não dividir':`${n} sabores`}</option>`).join('')}
-      </select>
-      <div class="prod-fixed-wrap" data-fixed-wrap="${s.id}" style="display:${mode==='fixed'?'block':'none'}; margin-top:0.25rem;">
-        <span class="sheet-fixed-sub">🏷️ Fixo</span>
-        <input class="sheet-cell-price" data-fixed-for="${s.id}" value="${fixedVal}" placeholder="0,00" inputmode="decimal" />
+  const catOptions = (cats||[]).map(c=>`<option value="${c.id}"${c.id===p.category_id?' selected':''}>${sheetEsc(c.name)}</option>`).join('');
+  const sizeItems = isPizza && (sizes||[]).length ? `
+    <div class="sheet-sizes-section">
+      <span class="sheet-field-label">Tamanhos e preços</span>
+      <div class="sheet-sizes-list">
+        ${(sizes||[]).map(s=>{
+          const row = priceOf(p.id, s.id);
+          const priceVal = row?.price !== undefined && row?.price !== null ? formatCurrencyInput(row.price) : '';
+          const fixedVal = row?.fraction_fixed_price != null ? formatCurrencyInput(row.fraction_fixed_price) : '';
+          const maxFlavors = Number(row?.max_flavors ?? s.max_flavors ?? 1);
+          return `<div class="sheet-size-item" data-size-block="${s.id}">
+            <div class="sheet-size-name">${sheetEsc(s.name)}${s.is_active?'':' <span class="sheet-size-inactive">(inativo)</span>'}</div>
+            <div class="sheet-size-controls">
+              <label class="sheet-field">
+                <span class="sheet-field-label">Preço</span>
+                <input class="sheet-input sheet-cell-price" data-size-id="${s.id}" data-active="${s.is_active}" value="${priceVal}" placeholder="—" inputmode="decimal" />
+              </label>
+              <label class="sheet-field">
+                <span class="sheet-field-label">Divisão</span>
+                <select class="sheet-input" data-max-flavors="${s.id}" aria-label="Máximo de sabores para ${sheetEsc(s.name)}">
+                  ${[1,2,3,4].map(n=>`<option value="${n}" ${maxFlavors===n?'selected':''}>${n===1?'Não dividir':`${n} sabores`}</option>`).join('')}
+                </select>
+              </label>
+              <div class="prod-fixed-wrap" data-fixed-wrap="${s.id}" style="display:${mode==='fixed'?'flex':'none'};">
+                <span class="sheet-field-label">🏷️ Fixo</span>
+                <input class="sheet-input sheet-cell-price" data-fixed-for="${s.id}" value="${fixedVal}" placeholder="0,00" inputmode="decimal" />
+              </div>
+            </div>
+          </div>`;
+        }).join('')}
       </div>
-    </td>`;
-  }).join('');
-  const baseCell = isPizza
-    ? `<td style="color:var(--text-muted);" data-base-min>${formatCurrency(p.base_price ?? 0)}</td>`
-    : `<td><input class="sheet-cell-price" data-f="base_price" value="${formatCurrencyInput(p.base_price ?? 0)}" inputmode="decimal" /></td>`;
-  const modeCell = isPizza
-    ? `<td><select class="sheet-cell-mode" data-f="fraction_mode">
-        <option value="max"${mode==='max'?' selected':''}>💎 Mais cara</option>
-        <option value="average"${mode==='average'?' selected':''}>⚖️ Média</option>
-        <option value="fixed"${mode==='fixed'?' selected':''}>🏷️ Fixo/tam</option>
-      </select></td>`
-    : `<td style="color:var(--text-muted); text-align:center;">—</td>`;
-  return `<tr data-prod-id="${p.id}" data-is-pizza="${isPizza?1:0}">
-    <td><input class="sheet-cell-code" data-f="codigo" type="number" min="1" max="999" value="${p.codigo ?? ''}" /></td>
-    <td><input class="sheet-cell-name" data-f="name" value="${sheetEsc(p.name)}" />${p.is_featured?'<div style="font-size:0.7rem;">⭐ carrossel</div>':''}</td>
-    <td><select class="sheet-cell-cat" data-f="category_id">${catOptions}</select></td>
-    ${baseCell}
-    ${sizeCells}
-    ${modeCell}
-    <td style="text-align:center;"><input type="checkbox" data-f="available"${p.available!==false?' checked':''} style="width:auto;" title="Disponível" /></td>
-    <td><div class="table-actions" style="flex-wrap:nowrap;">
-      <button class="btn btn-primary btn-sm" data-save="${p.id}" title="Salvar linha">💾</button>
-      <button class="btn btn-secondary btn-sm" data-edit="${p.id}" title="Abrir no modal">✏️</button>
-    </div></td>
-  </tr>`;
+    </div>` : '';
+
+  const metaFields = isPizza
+    ? `<label class="sheet-field">
+        <span class="sheet-field-label">Dividida</span>
+        <select class="sheet-input sheet-cell-mode" data-f="fraction_mode">
+          <option value="max"${mode==='max'?' selected':''}>💎 Mais cara</option>
+          <option value="average"${mode==='average'?' selected':''}>⚖️ Média</option>
+          <option value="fixed"${mode==='fixed'?' selected':''}>🏷️ Fixo/tam</option>
+        </select>
+      </label>
+      <div class="sheet-field">
+        <span class="sheet-field-label">Preço base</span>
+        <div class="sheet-base-readonly" data-base-min>${formatCurrency(p.base_price ?? 0)}</div>
+      </div>`
+    : `<label class="sheet-field">
+        <span class="sheet-field-label">Preço</span>
+        <input class="sheet-input sheet-cell-price" data-f="base_price" value="${formatCurrencyInput(p.base_price ?? 0)}" inputmode="decimal" />
+      </label>`;
+
+  return `<article class="sheet-card" data-prod-id="${p.id}" data-is-pizza="${isPizza?1:0}">
+    <div class="sheet-card-top">
+      <label class="sheet-field">
+        <span class="sheet-field-label">Cód</span>
+        <input class="sheet-input sheet-cell-code" data-f="codigo" type="number" min="1" max="999" value="${p.codigo ?? ''}" />
+      </label>
+      <label class="sheet-field">
+        <span class="sheet-field-label">Produto</span>
+        <input class="sheet-input sheet-cell-name" data-f="name" value="${sheetEsc(p.name)}" />
+        ${p.is_featured?'<span class="sheet-featured-tag">⭐ carrossel</span>':''}
+      </label>
+    </div>
+    <div class="sheet-card-meta">
+      <label class="sheet-field">
+        <span class="sheet-field-label">Categoria</span>
+        <select class="sheet-input sheet-cell-cat" data-f="category_id">${catOptions}</select>
+      </label>
+      ${metaFields}
+    </div>
+    ${sizeItems}
+    <div class="sheet-card-footer">
+      <div class="sheet-card-status">
+        <label class="sheet-available-toggle">
+          <input type="checkbox" data-f="available"${p.available!==false?' checked':''} />
+          <span>Ativo</span>
+        </label>
+        <span class="sheet-dirty-badge">● Alterado</span>
+      </div>
+      <div class="sheet-card-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-save="${p.id}" title="Salvar card">💾 Salvar</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-edit="${p.id}" title="Abrir no modal">✏️</button>
+      </div>
+    </div>
+  </article>`;
 }
 
 function updateSheetDirty(){
-  const n = document.querySelectorAll('#spreadsheetContainer tr.sheet-dirty').length;
+  const n = document.querySelectorAll('#spreadsheetContainer .sheet-card.sheet-dirty').length;
   const countEl = document.getElementById('sheetDirtyCount');
   if(countEl) countEl.textContent = String(n);
   const btn = document.getElementById('btnSaveAllSheet');
@@ -1769,7 +1813,7 @@ async function renderSpreadsheet(){
     return;
   }
   if(filterEl){
-    filterEl.innerHTML = window.safeHTML(`<option value="">Todas as Categorias</option>` + cats.map(c=>`<option value="${c.id}">${c.name}</option>`).join(''));
+    filterEl.innerHTML = window.safeHTML(`<option value="">Todas as Categorias</option>` + cats.map(c=>`<option value="${c.id}">${sheetEsc(c.name)}</option>`).join(''));
     if(prevFilter && cats.some(c=>c.id===prevFilter)) filterEl.value = prevFilter;
   }
   const selectedCat = filterEl?.value || '';
@@ -1788,15 +1832,34 @@ async function renderSpreadsheet(){
     return;
   }
 
-  container.innerHTML = window.safeHTML(`
-  <table class="admin-table">
-    <thead><tr>
-      <th>Cód</th><th>Produto</th><th>Categoria</th><th>Preço${sizes.length?' base':''}</th>
-      ${sizes.map(s=>`<th>${s.name}${s.is_active?'':' (inativo)'}</th>`).join('')}
-      <th>Dividida</th><th>Ativo</th><th></th>
-    </tr></thead>
-    <tbody>${filtered.map(p=>sheetRowHtml(p, cats, sizes, priceOf)).join('')}</tbody>
-  </table>`);
+  const catOrder = new Map(cats.map((c,i)=>[c.id,i]));
+  const groups = new Map();
+  for(const prod of filtered){
+    const key = prod.category_id || '__none';
+    if(!groups.has(key)){
+      const found = cats.find(c=>c.id===prod.category_id);
+      groups.set(key, { name: prod.categories?.name || found?.name || 'Sem categoria', items: [] });
+    }
+    groups.get(key).items.push(prod);
+  }
+  const ordered = [...groups.entries()].sort((a,b)=>{
+    const oa = a[0]==='__none' ? Number.MAX_SAFE_INTEGER : (catOrder.get(a[0]) ?? Number.MAX_SAFE_INTEGER);
+    const ob = b[0]==='__none' ? Number.MAX_SAFE_INTEGER : (catOrder.get(b[0]) ?? Number.MAX_SAFE_INTEGER);
+    return oa - ob;
+  });
+
+  container.innerHTML = window.safeHTML(ordered.map(([key, g])=>`
+    <section class="sheet-category-group" data-category-id="${key}">
+      <div class="sheet-category-header">
+        <span class="sheet-category-title">📂 ${sheetEsc(g.name)}</span>
+        <span class="badge badge-primary">${g.items.length} ${g.items.length===1?'item':'itens'}</span>
+        <span class="sheet-category-line"></span>
+      </div>
+      <div class="sheet-cards-grid">
+        ${g.items.map(p=>sheetCardHtml(p, cats, sizes, priceOf)).join('')}
+      </div>
+    </section>
+  `).join(''));
 
   container.querySelectorAll('input[data-f], input[data-size-id], input[data-fixed-for], select[data-f], select[data-max-flavors]').forEach(el=>{
     el.addEventListener('input', ()=> sheetMarkDirty(el));
@@ -1804,9 +1867,9 @@ async function renderSpreadsheet(){
   });
   container.querySelectorAll('select[data-f="fraction_mode"]').forEach(sel=>{
     sel.addEventListener('change', ()=>{
-      const tr = sel.closest('tr');
+      const card = sel.closest('.sheet-card');
       const show = sel.value==='fixed';
-      tr?.querySelectorAll('.prod-fixed-wrap').forEach(w=>{ w.style.display = show ? 'block' : 'none'; });
+      card?.querySelectorAll('.prod-fixed-wrap').forEach(w=>{ w.style.display = show ? 'flex' : 'none'; });
     });
   });
   container.querySelectorAll('[data-save]').forEach(btn=>
@@ -1817,9 +1880,9 @@ async function renderSpreadsheet(){
 }
 
 function sheetMarkDirty(el){
-  const tr = el.closest('tr');
-  if(tr && !tr.classList.contains('sheet-dirty')){
-    tr.classList.add('sheet-dirty');
+  const card = el.closest('.sheet-card');
+  if(card && !card.classList.contains('sheet-dirty')){
+    card.classList.add('sheet-dirty');
     updateSheetDirty();
   }
 }
@@ -1834,44 +1897,44 @@ function sheetCellError(input, msg){
 }
 
 async function saveSpreadsheetRow(prodId){
-  const tr = document.querySelector(`#spreadsheetContainer tr[data-prod-id="${prodId}"]`);
-  if(!tr) return false;
-  const isPizza = tr.dataset.isPizza==='1';
-  tr.querySelectorAll('.sheet-row-error').forEach(e=>e.remove());
-  tr.querySelectorAll('[aria-invalid]').forEach(e=>e.removeAttribute('aria-invalid'));
+  const card = document.querySelector(`#spreadsheetContainer .sheet-card[data-prod-id="${prodId}"]`);
+  if(!card) return false;
+  const isPizza = card.dataset.isPizza==='1';
+  card.querySelectorAll('.sheet-row-error').forEach(e=>e.remove());
+  card.querySelectorAll('[aria-invalid]').forEach(e=>e.removeAttribute('aria-invalid'));
 
-  const codigo = Number(tr.querySelector('[data-f="codigo"]')?.value);
-  const name = (tr.querySelector('[data-f="name"]')?.value || '').trim();
-  const category_id = tr.querySelector('[data-f="category_id"]')?.value || null;
-  if(!name){ sheetCellError(tr.querySelector('[data-f="name"]'), 'Nome obrigatório'); showToast('Informe o nome do produto', 'error'); return false; }
-  if(!(codigo>=1 && codigo<=999)){ sheetCellError(tr.querySelector('[data-f="codigo"]'), 'Código 1-999'); showToast('Código deve ser entre 1 e 999', 'error'); return false; }
+  const codigo = Number(card.querySelector('[data-f="codigo"]')?.value);
+  const name = (card.querySelector('[data-f="name"]')?.value || '').trim();
+  const category_id = card.querySelector('[data-f="category_id"]')?.value || null;
+  if(!name){ sheetCellError(card.querySelector('[data-f="name"]'), 'Nome obrigatório'); showToast('Informe o nome do produto', 'error'); return false; }
+  if(!(codigo>=1 && codigo<=999)){ sheetCellError(card.querySelector('[data-f="codigo"]'), 'Código 1-999'); showToast('Código deve ser entre 1 e 999', 'error'); return false; }
   if(!category_id){ showToast('Escolha a categoria', 'error'); return false; }
-  const available = tr.querySelector('[data-f="available"]')?.checked !== false;
-  const fracMode = isPizza ? sheetNormMode(tr.querySelector('[data-f="fraction_mode"]')?.value) : 'max';
+  const available = card.querySelector('[data-f="available"]')?.checked !== false;
+  const fracMode = isPizza ? sheetNormMode(card.querySelector('[data-f="fraction_mode"]')?.value) : 'max';
 
   const { data: allProds } = await productsApi.listAdmin(currentStoreId);
   const dup = (allProds||[]).find(p=>Number(p.codigo)===codigo && p.id!==prodId);
-  if(dup){ sheetCellError(tr.querySelector('[data-f="codigo"]'), `Já usado em "${dup.name}"`); showToast(`Código ${codigo} já usado em "${dup.name}"`, 'error'); return false; }
+  if(dup){ sheetCellError(card.querySelector('[data-f="codigo"]'), `Já usado em "${dup.name}"`); showToast(`Código ${codigo} já usado em "${dup.name}"`, 'error'); return false; }
   const orig = (allProds||[]).find(p=>p.id===prodId) || {};
 
   let prices = [];
   let basePriceVal = 0;
   if(isPizza){
-    const fields = [...tr.querySelectorAll('input[data-size-id]')];
+    const fields = [...card.querySelectorAll('input[data-size-id]')];
     const fixedBy = {};
-    tr.querySelectorAll('input[data-fixed-for]').forEach(i=>{ fixedBy[i.dataset.fixedFor]=i.value; });
-    const v = validateProductPrices(isPizza, available, fields.map(f=>({id:f.dataset.sizeId, active:f.dataset.active==='true', value:f.value, fixed:fixedBy[f.dataset.sizeId], maxFlavors:Number(tr.querySelector(`select[data-max-flavors="${f.dataset.sizeId}"]`)?.value||1)})), {requireFixed: fracMode==='fixed'});
+    card.querySelectorAll('input[data-fixed-for]').forEach(i=>{ fixedBy[i.dataset.fixedFor]=i.value; });
+    const v = validateProductPrices(isPizza, available, fields.map(f=>({id:f.dataset.sizeId, active:f.dataset.active==='true', value:f.value, fixed:fixedBy[f.dataset.sizeId], maxFlavors:Number(card.querySelector(`select[data-max-flavors="${f.dataset.sizeId}"]`)?.value||1)})), {requireFixed: fracMode==='fixed'});
     fields.forEach(f=>{
       if(v.errors[f.dataset.sizeId]) sheetCellError(f, v.errors[f.dataset.sizeId]);
-      const fin = tr.querySelector(`input[data-fixed-for="${f.dataset.sizeId}"]`);
+      const fin = card.querySelector(`input[data-fixed-for="${f.dataset.sizeId}"]`);
       if(fin && v.errors['fixed-'+f.dataset.sizeId]) sheetCellError(fin, v.errors['fixed-'+f.dataset.sizeId]);
     });
     if(v.errors._sizes) showToast(v.errors._sizes, 'error');
     if(Object.keys(v.errors).length) return false;
     prices = v.prices;
   } else {
-    basePriceVal = parseCurrency(tr.querySelector('[data-f="base_price"]')?.value) || 0;
-    if(!(basePriceVal>=0) || basePriceVal>99999999.99){ sheetCellError(tr.querySelector('[data-f="base_price"]'), 'Preço inválido'); return false; }
+    basePriceVal = parseCurrency(card.querySelector('[data-f="base_price"]')?.value) || 0;
+    if(!(basePriceVal>=0) || basePriceVal>99999999.99){ sheetCellError(card.querySelector('[data-f="base_price"]'), 'Preço inválido'); return false; }
   }
 
   let sheetFixedVals = (prices||[]).map(p=>p.fraction_fixed_price).filter(v=>v>0);
@@ -1899,7 +1962,7 @@ async function saveSpreadsheetRow(prodId){
   };
 
   showLoading(true);
-  tr.classList.add('sheet-saving');
+  card.classList.add('sheet-saving');
   try{
     const { data: saved, error } = await supabase.rpc('save_product_with_prices',{p_store_id:currentStoreId,p_product_id:prodId,p_product:productData,p_prices:prices});
     if(error) throw error;
@@ -1920,10 +1983,10 @@ async function saveSpreadsheetRow(prodId){
       console.warn('Fallback precificação fracionada falhou', fracEx?.message);
     }
     if(isPizza && saved){
-      const baseCell = tr.querySelector('[data-base-min]');
+      const baseCell = card.querySelector('[data-base-min]');
       if(baseCell) baseCell.textContent = formatCurrency(saved.base_price ?? 0);
     }
-    tr.classList.remove('sheet-dirty');
+    card.classList.remove('sheet-dirty');
     updateSheetDirty();
     showToast(`✅ #${String(codigo).padStart(3,'0')} ${name} salvo!`, 'success');
     return true;
@@ -1932,22 +1995,22 @@ async function saveSpreadsheetRow(prodId){
     return false;
   }finally{
     showLoading(false);
-    tr.classList.remove('sheet-saving');
+    card.classList.remove('sheet-saving');
   }
 }
 
 async function saveAllSpreadsheet(){
-  const rows = [...document.querySelectorAll('#spreadsheetContainer tr.sheet-dirty')];
-  if(!rows.length) return;
+  const cards = [...document.querySelectorAll('#spreadsheetContainer .sheet-card.sheet-dirty')];
+  if(!cards.length) return;
   showLoading(true);
   let ok = 0;
   try{
-    for(const tr of rows){
-      const id = tr.dataset.prodId;
+    for(const card of cards){
+      const id = card.dataset.prodId;
       // eslint-disable-next-line no-await-in-loop
       if(await saveSpreadsheetRow(id)) ok++;
     }
-    showToast(ok===rows.length ? `✅ ${ok} produto(s) salvos!` : `⚠️ ${ok}/${rows.length} salvos — revise os erros`, ok===rows.length?'success':'info');
+    showToast(ok===cards.length ? `✅ ${ok} produto(s) salvos!` : `⚠️ ${ok}/${cards.length} salvos — revise os erros`, ok===cards.length?'success':'info');
   }finally{
     showLoading(false);
     await renderSpreadsheet();

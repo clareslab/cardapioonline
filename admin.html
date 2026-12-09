@@ -14,7 +14,7 @@
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/main.css" />
-  <link rel="stylesheet" href="css/admin.css?v=20261002-auto-status" />
+  <link rel="stylesheet" href="css/admin.css?v=20261209-sheet-cards" />
 
   <style>
     /* Auth Gate - Supabase Magic Link */
@@ -459,20 +459,18 @@
             </div>
 
             <p style="color: var(--text-secondary); margin-bottom: 1rem; font-size: 0.88rem;">
-              Edite direto nas células — linhas alteradas ficam <strong style="color:var(--primary);">destacadas</strong>.
-              Salve por linha (💾) ou tudo de uma vez. Criar produto, foto e bordas continuam no modal (✏️).
+              Edite direto nos cards — cards alterados ficam <strong style="color:var(--primary);">destacados</strong>.
+              Salve por card (💾) ou tudo de uma vez. Criar produto, foto e bordas continuam no modal (✏️).
             </p>
 
-            <div style="margin-bottom: 1rem; display: flex; gap: 1rem; flex-wrap: wrap;">
-              <select id="sheetFilterCategory" style="max-width: 250px;">
+            <div class="sheet-filters">
+              <select id="sheetFilterCategory">
                 <option value="">Todas as Categorias</option>
               </select>
-              <input type="text" id="sheetFilterSearch" placeholder="Buscar produto por nome..." style="max-width: 320px;" />
+              <input type="text" id="sheetFilterSearch" placeholder="Buscar produto por nome..." />
             </div>
 
-            <div class="sheet-wrap">
-              <div id="spreadsheetContainer"></div>
-            </div>
+            <div id="spreadsheetContainer"></div>
           </div>
         </div>
 
@@ -1281,7 +1279,7 @@
   </div>
 
   <!-- Scripts (Module) -->
-  <script type="module" src="js/admin-supabase.js?v=20261005-registration"></script>
+  <script type="module" src="js/admin-supabase.js?v=20261209-sheet-cards"></script>
   <!-- Fallback não-módulo: garante authGate visível mesmo se type=module falhar (WebView antigo, esm.sh bloqueado) -->
   <script>
     (function(){

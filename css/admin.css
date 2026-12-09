@@ -383,21 +383,270 @@
 .sidebar-subscription--danger { color: #ffb4b4; background: #491f27; }
 .sidebar-subscription--neutral { color: var(--text-muted); background: var(--bg-input); }
 
-/* Planilha de produtos (edição rápida) */
-.sheet-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
-.sheet-wrap .admin-table { min-width: 900px; }
-.sheet-wrap .admin-table th { white-space: nowrap; position: sticky; top: 0; background: var(--bg-card); z-index: 1; }
-.sheet-wrap .admin-table td { vertical-align: middle; }
-.sheet-cell-name { min-width: 180px; width: 100%; }
-.sheet-cell-price { width: 105px; text-align: right; }
-.sheet-cell-code { width: 70px; text-align: right; }
-.sheet-cell-cat { min-width: 140px; }
-.sheet-cell-mode { min-width: 150px; }
-.sheet-fixed-sub { display: block; font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.15rem; }
-tr.sheet-dirty td { background: rgba(255, 184, 0, 0.07); }
-tr.sheet-dirty td:first-child { border-left: 3px solid var(--primary); }
-tr.sheet-saving { opacity: 0.6; pointer-events: none; }
-.sheet-row-error { color: var(--status-closed); font-size: 0.72rem; display: block; margin-top: 0.15rem; }
+/* Planilha de produtos (edição rápida em cards agrupados por categoria) */
+#tab-spreadsheet .admin-card-header {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.sheet-filters {
+  margin-bottom: 1.25rem;
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.sheet-filters select {
+  flex: 1 1 200px;
+  max-width: 260px;
+}
+.sheet-filters input {
+  flex: 1 1 240px;
+  max-width: 340px;
+}
+@media (min-width: 1280px) {
+  .admin-content:has(#tab-spreadsheet.active) {
+    max-width: 1280px;
+  }
+}
+.sheet-category-group {
+  margin-bottom: 1.75rem;
+}
+.sheet-category-group:last-child {
+  margin-bottom: 0;
+}
+.sheet-category-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.85rem;
+  flex-wrap: wrap;
+}
+.sheet-category-title {
+  font-weight: 800;
+  font-size: 0.98rem;
+  color: var(--text-primary);
+}
+.sheet-category-line {
+  flex: 1;
+  min-width: 24px;
+  height: 1px;
+  background: var(--border);
+}
+.sheet-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.sheet-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+  transition: border-color var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+}
+.sheet-card:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.sheet-card.sheet-dirty {
+  border-color: var(--primary);
+  background: linear-gradient(180deg, rgba(255, 71, 34, 0.08), var(--bg-card) 70%);
+  box-shadow: 0 0 0 1px rgba(255, 71, 34, 0.22);
+}
+.sheet-card.sheet-saving {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.sheet-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.sheet-field-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.sheet-card .sheet-input {
+  padding: 0.48rem 0.65rem;
+  font-size: 0.88rem;
+  border-radius: var(--radius-sm);
+  width: 100%;
+  min-width: 0;
+}
+.sheet-card .sheet-input[aria-invalid="true"] {
+  border-color: var(--status-closed);
+  box-shadow: 0 0 0 2px var(--status-closed-bg);
+}
+.sheet-card-top {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 0.65rem;
+  align-items: start;
+}
+.sheet-cell-code {
+  text-align: center;
+  font-weight: 700;
+}
+.sheet-cell-price {
+  text-align: right;
+}
+.sheet-featured-tag {
+  display: inline-block;
+  margin-top: 0.2rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--secondary);
+}
+.sheet-card-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  gap: 0.65rem;
+  align-items: start;
+}
+.sheet-base-readonly {
+  padding: 0.48rem 0.65rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+}
+.sheet-sizes-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--border-light);
+}
+.sheet-sizes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.sheet-size-item {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.sheet-size-name {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+.sheet-size-inactive {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.sheet-size-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
+  gap: 0.5rem;
+  align-items: start;
+}
+.prod-fixed-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.sheet-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--border-light);
+  margin-top: auto;
+}
+.sheet-card-status {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.sheet-available-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  user-select: none;
+}
+.sheet-available-toggle input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.sheet-dirty-badge {
+  display: none;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: var(--primary-light);
+  padding: 0.18rem 0.5rem;
+  border-radius: var(--radius-full);
+}
+.sheet-card.sheet-dirty .sheet-dirty-badge {
+  display: inline-flex;
+}
+.sheet-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+.sheet-row-error {
+  color: var(--status-closed);
+  font-size: 0.72rem;
+  display: block;
+  margin-top: 0.15rem;
+}
+@media (max-width: 560px) {
+  #tab-spreadsheet .admin-card {
+    padding: 1rem;
+  }
+  .sheet-filters select,
+  .sheet-filters input {
+    max-width: 100%;
+    flex: 1 1 100%;
+  }
+  .sheet-cards-grid {
+    grid-template-columns: 1fr;
+  }
+  .sheet-card-top {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .sheet-card-actions {
+    width: 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
+}
 
 /* ==========================================================================
    Melhorias UX/UI: Drawer Mobile, Topbar Flex, KPI Cards & Badges
