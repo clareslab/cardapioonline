@@ -1138,8 +1138,6 @@ async function renderProducts() {
 
   const rowHtml = (prod) => {
     const catName = prod.categories?.name || (cats||[]).find(c => c.id === prod.category_id)?.name || 'Sem categoria';
-    const categoryKey=catName.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-    const isBeverage=/bebida|refrigerante/.test(categoryKey);
     const codigoStr = prod.codigo ? String(prod.codigo).padStart(3,'0') : '—';
     const crustCount=Array.isArray(prod.allowed_crust_option_ids)?prod.allowed_crust_option_ids.length:(prod.has_crusts?1:0);
     const extraCount=Array.isArray(prod.allowed_extra_option_ids)?prod.allowed_extra_option_ids.length:(prod.has_extras?1:0);
@@ -1170,9 +1168,6 @@ async function renderProducts() {
           </div>
         </div>
         <div class="table-actions">
-          ${isBeverage?`<label title="Disponibilidade desta bebida no cardápio" style="display:flex; align-items:center; gap:0.3rem; font-size:0.76rem; white-space:nowrap; margin-right:0.3rem;">
-            <input type="checkbox" class="btn-product-availability" data-id="${prod.id}" ${prod.available!==false?'checked':''} style="width:auto;" /> Disponível
-          </label>`:''}
           <button class="btn btn-secondary btn-sm btn-edit-prod" data-id="${prod.id}">✏️ Editar</button>
           <button class="btn btn-secondary btn-sm btn-del-prod" data-id="${prod.id}" style="color: #ef4444;">🗑️</button>
         </div>
@@ -1212,13 +1207,6 @@ async function renderProducts() {
   container.querySelectorAll('.btn-del-prod').forEach(btn =>
     btn.addEventListener('click', () => deleteProduct(btn.dataset.id))
   );
-  container.querySelectorAll('.btn-product-availability').forEach(input=>input.addEventListener('change',async()=>{
-    input.disabled=true;
-    const {error}=await productsApi.update(input.dataset.id,{available:input.checked});
-    if(error){showToast('Não foi possível atualizar a disponibilidade: '+error.message,'error');await renderProducts();return;}
-    showToast(input.checked?'Bebida disponível no cardápio.':'Bebida pausada no cardápio.','success');
-    await renderProducts();
-  }));
 }
 
 document.getElementById('filterProductCategory').addEventListener('change', renderProducts);
