@@ -14,7 +14,7 @@
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/main.css" />
-  <link rel="stylesheet" href="css/admin.css?v=20261209-sheet-cards" />
+  <link rel="stylesheet" href="css/admin.css?v=20261212-unified-cards" />
 
   <style>
     /* Auth Gate - Supabase Magic Link */
@@ -161,9 +161,10 @@
           <span class="admin-nav-icon">📈</span>
           <span>Dashboard</span>
         </button>
-        <button class="admin-nav-item" data-tab="tab-settings">
-          <span class="admin-nav-icon">⚙️</span>
-          <span>Configurações</span>
+        <button class="admin-nav-item" data-tab="tab-orders">
+          <span class="admin-nav-icon">📋</span>
+          <span>Pedidos</span>
+          <span class="nav-badge" id="navOrdersBadge" hidden>0</span>
         </button>
         <button class="admin-nav-item" data-tab="tab-categories">
           <span class="admin-nav-icon">📂</span>
@@ -173,27 +174,6 @@
           <span class="admin-nav-icon">🍕</span>
           <span>Produtos & Preços</span>
         </button>
-        <button class="admin-nav-item" data-tab="tab-spreadsheet">
-          <span class="admin-nav-icon">📊</span>
-          <span>Planilha</span>
-        </button>
-        <button class="admin-nav-item" data-tab="tab-orders">
-          <span class="admin-nav-icon">📋</span>
-          <span>Pedidos</span>
-          <span class="nav-badge" id="navOrdersBadge" hidden>0</span>
-        </button>
-        <button class="admin-nav-item" data-tab="tab-sizes">
-          <span class="admin-nav-icon">📏</span>
-          <span>Tamanhos Pizza</span>
-        </button>
-        <button class="admin-nav-item" data-tab="tab-addons">
-          <span class="admin-nav-icon">🧀</span>
-          <span>Bordas & Extras</span>
-        </button>
-        <button class="admin-nav-item" data-tab="tab-neighborhoods">
-          <span class="admin-nav-icon">📍</span>
-          <span>Bairros / Taxas</span>
-        </button>
         <button class="admin-nav-item" data-tab="tab-offers">
           <span class="admin-nav-icon">🎁</span>
           <span>Promoções e Combos</span>
@@ -202,6 +182,18 @@
           <span class="admin-nav-icon">📅</span>
           <span>Campanhas</span>
         </button>
+        <button class="admin-nav-item" data-tab="tab-addons">
+          <span class="admin-nav-icon">🧀</span>
+          <span>Bordas & Extras</span>
+        </button>
+        <button class="admin-nav-item" data-tab="tab-sizes">
+          <span class="admin-nav-icon">📏</span>
+          <span>Tamanhos Pizza</span>
+        </button>
+        <button class="admin-nav-item" data-tab="tab-neighborhoods">
+          <span class="admin-nav-icon">📍</span>
+          <span>Bairros / Taxas</span>
+        </button>
         <button class="admin-nav-item" data-tab="tab-share">
           <span class="admin-nav-icon">🔗</span>
           <span>Link da Loja</span>
@@ -209,6 +201,10 @@
         <button class="admin-nav-item" data-tab="tab-subscription" id="navTabSubscription">
           <span class="admin-nav-icon">💳</span>
           <span>Assinatura</span>
+        </button>
+        <button class="admin-nav-item" data-tab="tab-settings">
+          <span class="admin-nav-icon">⚙️</span>
+          <span>Configurações</span>
         </button>
         <button class="admin-nav-item" data-tab="tab-invites" id="navTabInvites" style="display: none;">
           <span class="admin-nav-icon">✉️</span>
@@ -427,50 +423,35 @@
           </div>
         </div>
 
-        <!-- TAB 3: Produtos & Preços -->
+        <!-- TAB 3: Produtos & Preços (cards unificados com a planilha) -->
         <div class="tab-panel" id="tab-products">
           <div class="admin-card">
-            <div class="admin-card-header">
-              <h2 class="admin-card-title">🍕 Catálogo de Produtos & Preços</h2>
-              <button class="btn btn-primary btn-sm" id="btnNewProduct">
-                + Novo Produto
-              </button>
+            <div class="admin-card-header" style="flex-wrap: wrap; gap: 0.75rem;">
+              <div>
+                <h2 class="admin-card-title">🍕 Catálogo de Produtos & Preços</h2>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 0.2rem;">
+                  Edite direto nos cards — cards alterados ficam <strong style="color:var(--primary);">destacados</strong>.
+                  Salve por card (💾) ou tudo de uma vez. Criar produto, foto e bordas continuam no modal (✏️).
+                </p>
+              </div>
+              <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                <button class="btn btn-secondary btn-sm" id="btnNewProduct">
+                  + Novo Produto
+                </button>
+                <button class="btn btn-primary btn-sm" id="btnSaveAllProducts" disabled>
+                  💾 Salvar tudo (<span id="productsDirtyCount">0</span>)
+                </button>
+              </div>
             </div>
 
-            <div style="margin-bottom: 1.25rem; display: flex; gap: 1rem; flex-wrap: wrap;">
-              <select id="filterProductCategory" style="max-width: 250px;">
+            <div class="sheet-filters">
+              <select id="filterProductCategory">
                 <option value="">Todas as Categorias</option>
               </select>
-              <input type="text" id="filterProductSearch" placeholder="Buscar produto por nome..." style="max-width: 320px;" />
+              <input type="text" id="filterProductSearch" placeholder="Buscar produto por nome..." />
             </div>
 
             <div id="productsListContainer"></div>
-          </div>
-        </div>
-
-        <!-- TAB: Planilha (edição rápida) -->
-        <div class="tab-panel" id="tab-spreadsheet">
-          <div class="admin-card">
-            <div class="admin-card-header">
-              <h2 class="admin-card-title">📊 Planilha de Produtos</h2>
-              <button class="btn btn-primary btn-sm" id="btnSaveAllSheet" disabled>
-                💾 Salvar tudo (<span id="sheetDirtyCount">0</span>)
-              </button>
-            </div>
-
-            <p style="color: var(--text-secondary); margin-bottom: 1rem; font-size: 0.88rem;">
-              Edite direto nos cards — cards alterados ficam <strong style="color:var(--primary);">destacados</strong>.
-              Salve por card (💾) ou tudo de uma vez. Criar produto, foto e bordas continuam no modal (✏️).
-            </p>
-
-            <div class="sheet-filters">
-              <select id="sheetFilterCategory">
-                <option value="">Todas as Categorias</option>
-              </select>
-              <input type="text" id="sheetFilterSearch" placeholder="Buscar produto por nome..." />
-            </div>
-
-            <div id="spreadsheetContainer"></div>
           </div>
         </div>
 
@@ -1279,7 +1260,7 @@
   </div>
 
   <!-- Scripts (Module) -->
-  <script type="module" src="js/admin-supabase.js?v=20261209-sheet-cards"></script>
+  <script type="module" src="js/admin-supabase.js?v=20261212-unified-cards"></script>
   <!-- Fallback não-módulo: garante authGate visível mesmo se type=module falhar (WebView antigo, esm.sh bloqueado) -->
   <script>
     (function(){

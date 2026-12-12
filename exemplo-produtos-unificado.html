@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Preview — Produtos & Planilha unificados</title>
+  <meta name="theme-color" content="#0e1117" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍕</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/main.css" />
+  <link rel="stylesheet" href="css/admin.css" />
+
+  <style>
+    .preview-layout { display: flex; min-height: 100vh; }
+    .preview-content { max-width: 1280px; }
+    .preview-note {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      background: var(--bg-input);
+      border: 1px dashed var(--primary);
+      border-radius: var(--radius-lg);
+      padding: 0.9rem 1rem;
+      margin-bottom: 1.25rem;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+    .preview-note strong { color: var(--text-primary); }
+    .preview-note ul { margin: 0.25rem 0 0; padding-left: 1.1rem; }
+    .preview-note li { margin-bottom: 0.2rem; }
+    .preview-note li::marker { color: var(--primary); }
+
+    .pcard {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+      min-width: 0;
+      transition: border-color var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+    }
+    .pcard:hover {
+      border-color: rgba(255, 255, 255, 0.16);
+      background: var(--bg-card-hover);
+    }
+    .pcard.is-dirty {
+      border-color: var(--primary);
+      background: linear-gradient(180deg, rgba(255, 71, 34, 0.08), var(--bg-card) 70%);
+      box-shadow: 0 0 0 1px rgba(255, 71, 34, 0.22);
+    }
+    .pcard.is-saving { opacity: 0.6; pointer-events: none; }
+
+    .pcard-media {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+    .pcard-thumb {
+      width: 56px;
+      height: 56px;
+      border-radius: var(--radius-sm);
+      object-fit: cover;
+      background: var(--bg-surface-elevated);
+      flex-shrink: 0;
+    }
+    .pcard-thumb-empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.35rem;
+      color: var(--text-muted);
+      border: 1px dashed var(--border);
+    }
+    .pcard-headline {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      min-width: 0;
+      flex: 1;
+    }
+    .pcard-code {
+      color: var(--primary);
+      font-weight: 800;
+      font-size: 0.8rem;
+      letter-spacing: 0.02em;
+    }
+    .pcard-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+      line-height: 1.25;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .pcard-meta {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+    .pcard-meta strong { color: var(--secondary); }
+    .pcard-tags { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+    .pcard-tag {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 0.15rem 0.45rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .pcard-tag--featured { background: linear-gradient(135deg, #ff8c00, #ffb800); color: #000; }
+    .pcard-tag--paused { background: var(--status-closed-bg); color: var(--status-closed); border: 1px solid rgba(239, 68, 68, 0.3); }
+    .pcard-tag--warning { background: var(--secondary-light); color: var(--secondary); border: 1px solid rgba(255, 184, 0, 0.3); }
+
+    .pcard-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+      gap: 1rem;
+      align-items: start;
+    }
+    .pcard-group { margin-bottom: 1.75rem; }
+    .pcard-group:last-child { margin-bottom: 0; }
+    .pcard-group-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin: 0.25rem 0 0.85rem;
+      flex-wrap: wrap;
+    }
+    .pcard-group-title { font-weight: 800; font-size: 0.98rem; color: var(--text-primary); }
+    .pcard-group-line { flex: 1; min-width: 24px; height: 1px; background: var(--border); }
+
+    .pcard .sheet-card-top { grid-template-columns: 74px minmax(0, 1fr); }
+    .pcard .sheet-input { padding: 0.48rem 0.65rem; font-size: 0.88rem; border-radius: var(--radius-sm); width: 100%; min-width: 0; }
+    .pcard .sheet-input[aria-invalid="true"] { border-color: var(--status-closed); box-shadow: 0 0 0 2px var(--status-closed-bg); }
+    .pcard .sheet-cell-code { text-align: center; font-weight: 700; }
+    .pcard .sheet-cell-price { text-align: right; }
+    .pcard .sheet-card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+      padding-top: 0.7rem;
+      border-top: 1px solid var(--border-light);
+      margin-top: auto;
+    }
+    .pcard .sheet-card-status { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+    .pcard .sheet-card-actions { display: flex; align-items: center; gap: 0.45rem; margin-left: auto; }
+    .pcard .sheet-dirty-badge { display: none; font-size: 0.72rem; font-weight: 700; color: var(--primary); background: var(--primary-light); padding: 0.18rem 0.5rem; border-radius: var(--radius-full); }
+    .pcard.is-dirty .sheet-dirty-badge { display: inline-flex; }
+    .pcard .sheet-available-toggle { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.84rem; font-weight: 600; color: var(--text-primary); cursor: pointer; user-select: none; }
+    .pcard .sheet-available-toggle input[type="checkbox"] { width: 17px; height: 17px; padding: 0; margin: 0; accent-color: var(--primary); cursor: pointer; flex-shrink: 0; }
+    .pcard .sheet-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+    .pcard .sheet-field-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    .pcard .sheet-card-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); gap: 0.65rem; align-items: start; }
+    .pcard .sheet-base-readonly { padding: 0.48rem 0.65rem; font-size: 0.88rem; font-weight: 700; color: var(--secondary); background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: var(--radius-sm); }
+    .pcard .sheet-sizes-section { display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.7rem; border-top: 1px solid var(--border-light); }
+    .pcard .sheet-sizes-list { display: flex; flex-direction: column; gap: 0.5rem; }
+    .pcard .sheet-size-item { background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 0.6rem; display: flex; flex-direction: column; gap: 0.45rem; min-width: 0; }
+    .pcard .sheet-size-name { font-size: 0.8rem; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+    .pcard .sheet-size-inactive { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); }
+    .pcard .sheet-size-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr)); gap: 0.5rem; align-items: start; }
+    .pcard .prod-fixed-wrap { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+    .pcard .sheet-featured-tag { display: inline-block; margin-top: 0.2rem; font-size: 0.7rem; font-weight: 700; color: var(--secondary); }
+    .pcard .sheet-row-error { color: var(--status-closed); font-size: 0.72rem; display: block; margin-top: 0.15rem; }
+    .pcard .btn-del-prod { color: #ef4444; }
+
+    .toast {
+      position: fixed; bottom: 1.5rem; right: 1.5rem; padding: 1rem 1.5rem; border-radius: var(--radius-md);
+      background: var(--bg-card); border: 1px solid var(--border); box-shadow: var(--shadow-lg); z-index: 9999;
+      display: flex; align-items: center; gap: 0.75rem; transform: translateX(150%); transition: transform 0.3s ease;
+    }
+    .toast.show { transform: translateX(0); }
+    .toast.success { border-color: var(--status-open); }
+    .toast.error { border-color: var(--status-closed); }
+    .toast.info { border-color: var(--primary); }
+
+    .modal-backdrop.active { opacity: 1; pointer-events: auto; }
+    .modal-backdrop.active .modal-sheet { transform: translateY(0); }
+    .preview-modal-body { display: flex; flex-direction: column; gap: 0.85rem; }
+    .preview-modal-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+
+    @media (max-width: 560px) {
+      .pcard-grid { grid-template-columns: 1fr; }
+      .preview-modal-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="preview-layout admin-layout">
+    <aside class="admin-sidebar">
+      <div class="admin-brand">
+        <span class="admin-brand-icon">🍕</span>
+        <div>
+          <div class="admin-brand-title">Pizzaria Bella Massa</div>
+          <div class="admin-brand-sub">Painel do Lojista</div>
+        </div>
+      </div>
+      <nav class="admin-nav">
+        <button class="admin-nav-item"><span class="admin-nav-icon">📈</span><span>Dashboard</span></button>
+        <button class="admin-nav-item"><span class="admin-nav-icon">⚙️</span><span>Configurações</span></button>
+        <button class="admin-nav-item"><span class="admin-nav-icon">📂</span><span>Categorias</span></button>
+        <button class="admin-nav-item active"><span class="admin-nav-icon">🍕</span><span>Produtos & Preços</span></button>
+        <button class="admin-nav-item"><span class="admin-nav-icon">📋</span><span>Pedidos</span></button>
+        <button class="admin-nav-item"><span class="admin-nav-icon">📏</span><span>Tamanhos Pizza</span></button>
+        <button class="admin-nav-item"><span class="admin-nav-icon">🧀</span><span>Bordas & Extras</span></button>
+      </nav>
+    </aside>
+
+    <main class="admin-main">
+      <header class="admin-topbar">
+        <div class="admin-topbar-left">
+          <h1 class="admin-page-title">Produtos & Preços</h1>
+        </div>
+        <div class="admin-topbar-actions">
+          <a href="index.html" target="_blank" class="btn btn-primary btn-sm">🔗 Abrir Cardápio</a>
+        </div>
+      </header>
+
+      <div class="admin-content preview-content">
+        <div class="preview-note">
+          <span style="font-size:1.2rem">🧪</span>
+          <div>
+            <strong>Preview do modelo unificado</strong>
+            <ul>
+              <li>Uma única aba: <strong>Produtos & Preços</strong> (a aba Planilha deixa de existir).</li>
+              <li>Card com a paleta e a imagem da aba Produtos + todos os campos e o modo de edição inline da aba Planilha.</li>
+              <li>Editar no card marca <strong>● Alterado</strong>; salve por card (💾) ou tudo de uma vez.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <div class="admin-card-header" style="flex-wrap: wrap; gap: 0.75rem;">
+            <div>
+              <h2 class="admin-card-title">🍕 Catálogo de Produtos & Preços</h2>
+              <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 0.2rem;">
+                Edite direto nos cards — cards alterados ficam <strong style="color:var(--primary);">destacados</strong>.
+                Salve por card (💾) ou tudo de uma vez. Criar produto, foto e bordas continuam no modal (✏️).
+              </p>
+            </div>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+              <button class="btn btn-secondary btn-sm" id="btnNewProduct">+ Novo Produto</button>
+              <button class="btn btn-primary btn-sm" id="btnSaveAllSheet" disabled>💾 Salvar tudo (<span id="sheetDirtyCount">0</span>)</button>
+            </div>
+          </div>
+
+          <div class="sheet-filters">
+            <select id="sheetFilterCategory">
+              <option value="">Todas as Categorias</option>
+            </select>
+            <input type="text" id="sheetFilterSearch" placeholder="Buscar produto por nome..." />
+          </div>
+
+          <div id="spreadsheetContainer"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="previewModalBackdrop">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
+      <div class="modal-header">
+        <h3 class="modal-title" id="previewModalTitle">✏️ Editar produto</h3>
+        <button type="button" class="modal-close-btn" id="previewModalClose" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body preview-modal-body">
+        <p style="font-size:0.85rem; color:var(--text-secondary);">
+          No app real este botão abre o modal completo (descrição, foto, bordas, extras, sabores).
+          Aqui é apenas uma prévia visual.
+        </p>
+        <div class="preview-modal-row">
+          <label class="sheet-field"><span class="sheet-field-label">Nome</span><input class="sheet-input" id="previewModalName" /></label>
+          <label class="sheet-field"><span class="sheet-field-label">Foto</span><input class="sheet-input" value="images/img_001.jpg" /></label>
+        </div>
+        <label class="sheet-field"><span class="sheet-field-label">Descrição</span><textarea class="sheet-input" rows="3" style="font-family:inherit">Molho de tomate, muçarela, basilico e azeite extra virgem.</textarea></label>
+        <div class="preview-modal-row">
+          <label class="sheet-field"><span class="sheet-field-label">Bordas permitidas</span><input class="sheet-input" value="Catupiry, Cheddar" /></label>
+          <label class="sheet-field"><span class="sheet-field-label">Extras permitidos</span><input class="sheet-input" value="Camarão, Bacon" /></label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="previewModalCancel">Cancelar</button>
+        <button class="btn btn-primary" id="previewModalSave">Salvar cadastro</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="previewToast"></div>
+
+  <script>
+    const CATEGORIES = [
+      { id: 'c1', name: 'Pizzas Salgadas' },
+      { id: 'c2', name: 'Pizzas Doces' },
+      { id: 'c3', name: 'Entradas' },
+      { id: 'c4', name: 'Bebidas' }
+    ];
+
+    const SIZES = [
+      { id: 'g', name: 'Grande (8 fatias)', max_flavors: 2, is_active: true },
+      { id: 'm', name: 'Média (6 fatias)', max_flavors: 2, is_active: true },
+      { id: 'p', name: 'Pequena (4 fatias)', max_flavors: 1, is_active: false }
+    ];
+
+    const PRODUCTS = [
+      { id: 'p1', codigo: 101, name: 'Marguerita', category_id: 'c1', base_price: 0, image_url: 'images/img_001.jpg', is_pizza: true, available: true, is_featured: false, fraction_pricing_mode: 'max', description: 'Molho de tomate, muçarela e basilico.', crust_count: 2, extra_count: 2, flavor_count: 6 },
+      { id: 'p2', codigo: 102, name: 'Calabresa', category_id: 'c1', base_price: 0, image_url: 'images/img_002.jpg', is_pizza: true, available: true, is_featured: true, fraction_pricing_mode: 'fixed', description: 'Calabresa fatiada, cebola e muçarela.', crust_count: 2, extra_count: 3, flavor_count: 5 },
+      { id: 'p3', codigo: 103, name: 'Chocolate com Morango', category_id: 'c2', base_price: 0, image_url: 'images/img_012.jpg', is_pizza: true, available: true, is_featured: false, fraction_pricing_mode: 'average', description: 'Chocolate meio amargo e morangos fatiados.', crust_count: 1, extra_count: 1, flavor_count: 4 },
+      { id: 'p4', codigo: 1, name: 'Pão de Garlic', category_id: 'c3', base_price: 12.5, image_url: 'images/img_020.jpg', is_pizza: false, available: true, is_featured: false, fraction_pricing_mode: 'max', description: 'Pão artesanal com pasta de alho.', crust_count: 0, extra_count: 0, flavor_count: 0 },
+      { id: 'p5', codigo: 2, name: 'Refrigerante lata', category_id: 'c4', base_price: 8, image_url: '', is_pizza: false, available: true, is_featured: false, fraction_pricing_mode: 'max', description: 'Coca-Cola, Guaraná ou Fanta.', crust_count: 0, extra_count: 0, flavor_count: 0 },
+      { id: 'p6', codigo: 3, name: 'Suco Natural', category_id: 'c4', base_price: 10, image_url: 'images/img_033.jpg', is_pizza: false, available: false, is_featured: false, fraction_pricing_mode: 'max', description: 'Laranja, maracujá ou limão.', crust_count: 0, extra_count: 0, flavor_count: 0 }
+    ];
+
+    const PRICES = [
+      { product_id: 'p1', size_id: 'g', price: 65, fraction_fixed_price: null, max_flavors: 2 },
+      { product_id: 'p1', size_id: 'm', price: 58, fraction_fixed_price: null, max_flavors: 2 },
+      { product_id: 'p2', size_id: 'g', price: 70, fraction_fixed_price: 50, max_flavors: 2 },
+      { product_id: 'p2', size_id: 'm', price: 62, fraction_fixed_price: 45, max_flavors: 2 },
+      { product_id: 'p3', size_id: 'g', price: 60, fraction_fixed_price: null, max_flavors: 2 },
+      { product_id: 'p3', size_id: 'm', price: 52, fraction_fixed_price: null, max_flavors: 1 }
+    ];
+
+    const container = document.getElementById('spreadsheetContainer');
+    const filterCategory = document.getElementById('sheetFilterCategory');
+    const filterSearch = document.getElementById('sheetFilterSearch');
+    const dirtyCount = document.getElementById('sheetDirtyCount');
+    const saveAllBtn = document.getElementById('btnSaveAllSheet');
+    const toast = document.getElementById('previewToast');
+
+    const ESC_MAP = { '&': '&' + 'amp;', '"': '&' + 'quot;', '<': '&' + 'lt;', '>': '&' + 'gt;' };
+    const esc = (v) => String(v ?? '').replace(/[&"<>]/g, c => ESC_MAP[c]);
+    const currency = (v) => 'R$ ' + Number(v || 0).toFixed(2).replace('.', ',');
+    const currencyInput = (v) => Number(v || 0).toFixed(2).replace('.', ',');
+    const priceOf = (pid, sid) => PRICES.find(r => r.product_id === pid && r.size_id === sid);
+
+    function normMode(v) {
+      if (v === 'proportional' || v === 'proporcional') return 'average';
+      if (v === 'average' || v === 'fixed' || v === 'max') return v;
+      return 'max';
+    }
+
+    function showToast(message, type = 'info') {
+      toast.textContent = message;
+      toast.className = 'toast show ' + type;
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => { toast.className = 'toast ' + type; }, 2600);
+    }
+
+    function sizeBlocks(p, mode) {
+      if (!p.is_pizza || !SIZES.length) return '';
+      return `
+        <div class="sheet-sizes-section">
+          <span class="sheet-field-label">Tamanhos e preços</span>
+          <div class="sheet-sizes-list">
+            ${SIZES.map(s => {
+              const row = priceOf(p.id, s.id);
+              const priceVal = row && row.price !== undefined && row.price !== null ? currencyInput(row.price) : '';
+              const fixedVal = row && row.fraction_fixed_price != null ? currencyInput(row.fraction_fixed_price) : '';
+              const maxFlavors = Number((row && row.max_flavors) ?? s.max_flavors ?? 1);
+              return `
+                <div class="sheet-size-item" data-size-block="${s.id}">
+                  <div class="sheet-size-name">${esc(s.name)}${s.is_active ? '' : ' <span class="sheet-size-inactive">(inativo)</span>'}</div>
+                  <div class="sheet-size-controls">
+                    <label class="sheet-field">
+                      <span class="sheet-field-label">Preço</span>
+                      <input class="sheet-input sheet-cell-price" data-size-id="${s.id}" data-active="${s.is_active}" value="${priceVal}" placeholder="—" inputmode="decimal" />
+                    </label>
+                    <label class="sheet-field">
+                      <span class="sheet-field-label">Divisão</span>
+                      <select class="sheet-input" data-max-flavors="${s.id}">
+                        ${[1, 2, 3, 4].map(n => `<option value="${n}" ${maxFlavors === n ? 'selected' : ''}>${n === 1 ? 'Não dividir' : n + ' sabores'}</option>`).join('')}
+                      </select>
+                    </label>
+                    <div class="prod-fixed-wrap" data-fixed-wrap="${s.id}" style="display:${mode === 'fixed' ? 'flex' : 'none'};">
+                      <span class="sheet-field-label">🏷️ Fixo</span>
+                      <input class="sheet-input sheet-cell-price" data-fixed-for="${s.id}" value="${fixedVal}" placeholder="0,00" inputmode="decimal" />
+                    </div>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+    }
+
+    function cardHtml(p) {
+      const mode = normMode(p.fraction_pricing_mode);
+      const isPizza = !!p.is_pizza;
+      const codigoStr = p.codigo ? String(p.codigo).padStart(3, '0') : '—';
+      const prices = PRICES.filter(r => r.product_id === p.id && Number(r.price) > 0).map(r => Number(r.price));
+      const fromPrice = prices.length ? Math.min(...prices) : Number(p.base_price || 0);
+      const catName = (CATEGORIES.find(c => c.id === p.category_id) || {}).name || 'Sem categoria';
+      const catOptions = CATEGORIES.map(c => `<option value="${c.id}"${c.id === p.category_id ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+      const thumb = p.image_url
+        ? `<img src="${esc(p.image_url)}" class="pcard-thumb" alt="${esc(p.name)}" />`
+        : `<div class="pcard-thumb pcard-thumb-empty">🍕</div>`;
+
+      const tags = [];
+      if (p.is_featured) tags.push('<span class="pcard-tag pcard-tag--featured">⭐ Carrossel</span>');
+      if (!p.available) tags.push('<span class="pcard-tag pcard-tag--paused">⏸ Pausado</span>');
+      if (isPizza && p.fraction_pricing_mode === 'fixed') tags.push('<span class="pcard-tag pcard-tag--warning">🏷️ Dividida fixa</span>');
+
+      const metaFields = isPizza
+        ? `<label class="sheet-field">
+             <span class="sheet-field-label">Dividida</span>
+             <select class="sheet-input sheet-cell-mode" data-f="fraction_mode">
+               <option value="max"${mode === 'max' ? ' selected' : ''}>💎 Mais cara</option>
+               <option value="average"${mode === 'average' ? ' selected' : ''}>⚖️ Média</option>
+               <option value="fixed"${mode === 'fixed' ? ' selected' : ''}>🏷️ Fixo/tam</option>
+             </select>
+           </label>
+           <div class="sheet-field">
+             <span class="sheet-field-label">Preço base</span>
+             <div class="sheet-base-readonly" data-base-min>${currency(p.base_price || 0)}</div>
+           </div>`
+        : `<label class="sheet-field">
+             <span class="sheet-field-label">Preço</span>
+             <input class="sheet-input sheet-cell-price" data-f="base_price" value="${currencyInput(p.base_price || 0)}" inputmode="decimal" />
+           </label>`;
+
+      return `
+        <article class="pcard" data-prod-id="${p.id}" data-is-pizza="${isPizza ? 1 : 0}">
+          <div class="pcard-media">
+            ${thumb}
+            <div class="pcard-headline">
+              <span class="pcard-code">#${codigoStr}</span>
+              <span class="pcard-title" data-title>${esc(p.name)}</span>
+              <span class="pcard-meta" data-meta>
+                ${esc(catName)} • <strong>${currency(fromPrice)}</strong>${isPizza ? ' a partir' : ''}
+                ${p.crust_count ? ' • ' + p.crust_count + ' borda(s)' : ''}
+                ${p.extra_count ? ' • ' + p.extra_count + ' extra(s)' : ''}
+                ${isPizza && p.flavor_count ? ' • ' + p.flavor_count + ' sabor(es)' : ''}
+              </span>
+              <span class="pcard-tags">${tags.join('')}</span>
+            </div>
+          </div>
+
+          <div class="sheet-card-top">
+            <label class="sheet-field">
+              <span class="sheet-field-label">Cód</span>
+              <input class="sheet-input sheet-cell-code" data-f="codigo" type="number" min="1" max="999" value="${p.codigo ?? ''}" />
+            </label>
+            <label class="sheet-field">
+              <span class="sheet-field-label">Produto</span>
+              <input class="sheet-input sheet-cell-name" data-f="name" value="${esc(p.name)}" />
+              ${p.is_featured ? '<span class="sheet-featured-tag">⭐ carrossel</span>' : ''}
+            </label>
+          </div>
+
+          <div class="sheet-card-meta">
+            <label class="sheet-field">
+              <span class="sheet-field-label">Categoria</span>
+              <select class="sheet-input sheet-cell-cat" data-f="category_id">${catOptions}</select>
+            </label>
+            ${metaFields}
+          </div>
+
+          ${sizeBlocks(p, mode)}
+
+          <div class="sheet-card-footer">
+            <div class="sheet-card-status">
+              <label class="sheet-available-toggle">
+                <input type="checkbox" data-f="available"${p.available !== false ? ' checked' : ''} />
+                <span>Ativo</span>
+              </label>
+              <span class="sheet-dirty-badge">● Alterado</span>
+            </div>
+            <div class="sheet-card-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-save="${p.id}" title="Salvar card">💾 Salvar</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-edit="${p.id}" title="Abrir no modal">✏️</button>
+              <button type="button" class="btn btn-secondary btn-sm btn-del-prod" data-del="${p.id}" title="Excluir">🗑️</button>
+            </div>
+          </div>
+        </article>`;
+    }
+
+    function updateDirty() {
+      const n = container.querySelectorAll('.pcard.is-dirty').length;
+      dirtyCount.textContent = String(n);
+      saveAllBtn.disabled = n === 0;
+    }
+
+    function render() {
+      const cat = filterCategory.value || '';
+      const query = (filterSearch.value || '').trim().toLowerCase();
+
+      let list = PRODUCTS.slice().sort((a, b) => (a.codigo || 9999) - (b.codigo || 9999));
+      if (cat) list = list.filter(p => p.category_id === cat);
+      if (query) list = list.filter(p => p.name.toLowerCase().includes(query) || String(p.codigo).includes(query));
+
+      if (!list.length) {
+        container.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 2rem;">Nenhum produto encontrado.</p>';
+        updateDirty();
+        return;
+      }
+
+      const groups = new Map();
+      list.forEach(p => {
+        if (!groups.has(p.category_id)) groups.set(p.category_id, []);
+        groups.get(p.category_id).push(p);
+      });
+
+      container.innerHTML = [...groups.entries()].map(([catId, items]) => {
+        const name = (CATEGORIES.find(c => c.id === catId) || {}).name || 'Sem categoria';
+        return `
+          <section class="pcard-group" data-category-id="${catId}">
+            <div class="pcard-group-header">
+              <span class="pcard-group-title">📂 ${esc(name)}</span>
+              <span class="badge badge-primary">${items.length} ${items.length === 1 ? 'item' : 'itens'}</span>
+              <span class="pcard-group-line"></span>
+            </div>
+            <div class="pcard-grid">${items.map(cardHtml).join('')}</div>
+          </section>`;
+      }).join('');
+
+      container.querySelectorAll('input[data-f], input[data-size-id], input[data-fixed-for], select[data-f], select[data-max-flavors]').forEach(el => {
+        el.addEventListener('input', () => markDirty(el));
+        el.addEventListener('change', () => markDirty(el));
+      });
+
+      container.querySelectorAll('select[data-f="fraction_mode"]').forEach(sel => {
+        sel.addEventListener('change', () => {
+          const card = sel.closest('.pcard');
+          const show = sel.value === 'fixed';
+          card.querySelectorAll('.prod-fixed-wrap').forEach(w => { w.style.display = show ? 'flex' : 'none'; });
+        });
+      });
+
+      container.querySelectorAll('input[data-f="name"]').forEach(input => {
+        input.addEventListener('input', () => {
+          const card = input.closest('.pcard');
+          const title = card.querySelector('[data-title]');
+          if (title) title.textContent = input.value || '—';
+        });
+      });
+
+      container.querySelectorAll('[data-save]').forEach(btn =>
+        btn.addEventListener('click', () => saveCard(btn.closest('.pcard'), btn.dataset.save))
+      );
+      container.querySelectorAll('[data-edit]').forEach(btn =>
+        btn.addEventListener('click', () => openModal(btn.dataset.edit))
+      );
+      container.querySelectorAll('[data-del]').forEach(btn =>
+        btn.addEventListener('click', () => {
+          if (confirm('Excluir este produto?')) showToast('🗑️ Produto removido (prévia)', 'success');
+        })
+      );
+
+      updateDirty();
+    }
+
+    function markDirty(el) {
+      const card = el.closest('.pcard');
+      if (card && !card.classList.contains('is-dirty')) {
+        card.classList.add('is-dirty');
+        updateDirty();
+      }
+    }
+
+    function saveCard(card, id) {
+      if (!card) return;
+      const name = card.querySelector('[data-f="name"]').value || '';
+      card.classList.add('is-saving');
+      setTimeout(() => {
+        card.classList.remove('is-saving');
+        card.classList.remove('is-dirty');
+        updateDirty();
+        showToast('✅ #' + String(id).padStart(3, '0') + ' ' + name + ' salvo!', 'success');
+      }, 450);
+    }
+
+    const backdrop = document.getElementById('previewModalBackdrop');
+    const modalName = document.getElementById('previewModalName');
+
+    function openModal(id) {
+      const p = PRODUCTS.find(x => x.id === id);
+      if (p) modalName.value = p.name;
+      backdrop.classList.add('active');
+    }
+
+    function closeModal() {
+      backdrop.classList.remove('active');
+    }
+
+    document.getElementById('previewModalClose').addEventListener('click', closeModal);
+    document.getElementById('previewModalCancel').addEventListener('click', closeModal);
+    document.getElementById('previewModalSave').addEventListener('click', () => {
+      closeModal();
+      showToast('✅ Cadastro salvo (prévia)', 'success');
+    });
+    backdrop.addEventListener('click', e => { if (e.target === backdrop) closeModal(); });
+
+    document.getElementById('btnNewProduct').addEventListener('click', () => showToast('➕ Novo produto (prévia)', 'info'));
+    filterCategory.addEventListener('change', render);
+    filterSearch.addEventListener('input', render);
+    saveAllBtn.addEventListener('click', () => {
+      const dirty = [...container.querySelectorAll('.pcard.is-dirty')];
+      if (!dirty.length) return;
+      dirty.forEach(card => card.classList.add('is-saving'));
+      setTimeout(() => {
+        dirty.forEach(card => { card.classList.remove('is-saving'); card.classList.remove('is-dirty'); });
+        updateDirty();
+        showToast('✅ ' + dirty.length + ' produto(s) salvos!', 'success');
+      }, 500);
+    });
+
+    filterCategory.innerHTML = '<option value="">Todas as Categorias</option>' +
+      CATEGORIES.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('');
+
+    render();
+  </script>
+</body>
+</html>

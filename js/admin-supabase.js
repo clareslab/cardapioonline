@@ -1144,116 +1144,6 @@ async function updateCategoryDropdowns() {
   }
 }
 
-async function renderProducts() {
-  const container = document.getElementById('productsListContainer');
-  const filterEl = document.getElementById('filterProductCategory');
-  const searchEl = document.getElementById('filterProductSearch');
-  const selectedCat = filterEl?.value || '';
-  const searchQuery = (searchEl?.value || '').trim().toLowerCase();
-
-  const [{ data, error }, { data: cats }] = await Promise.all([
-    productsApi.listAdmin(currentStoreId),
-    categoriesApi.list(currentStoreId).catch(() => ({ data: null }))
-  ]);
-
-  if (error) {
-    container.innerHTML = window.safeHTML(`<p style="color: var(--status-closed);">Erro: ${error.message}</p>`);
-    return;
-  }
-
-  const [sizeResult,priceResult]=await Promise.all([pizzaSizesApi.listAll(currentStoreId),productSizePricesApi.listByStore(currentStoreId)]);
-  const catalogCheckFailed=!!(sizeResult.error||priceResult.error);
-  const hasValidPrice=p=>(priceResult.data||[]).some(v=>v.product_id===p.id&&Number.isFinite(Number(v.price))&&Number(v.price)>0&&(sizeResult.data||[]).some(s=>s.id===v.size_id&&s.is_active));
-  // Ordena por codigo se existir
-  let filtered = (data || []).slice().sort((a,b)=> (a.codigo||9999) - (b.codigo||9999) || a.display_order - b.display_order);
-  if (selectedCat) filtered = filtered.filter(p => p.category_id === selectedCat);
-  if (searchQuery) filtered = filtered.filter(p =>
-    p.name.toLowerCase().includes(searchQuery) ||
-    (p.description && p.description.toLowerCase().includes(searchQuery)) ||
-    String(p.codigo||'').includes(searchQuery)
-  );
-
-  if (!filtered.length) {
-    container.innerHTML = window.safeHTML(`<p style="color: var(--text-muted); text-align: center; padding: 2rem;">Nenhum produto encontrado.</p>`);
-    return;
-  }
-
-  const rowHtml = (prod) => {
-    const catName = prod.categories?.name || (cats||[]).find(c => c.id === prod.category_id)?.name || 'Sem categoria';
-    const codigoStr = prod.codigo ? String(prod.codigo).padStart(3,'0') : '—';
-    const crustCount=Array.isArray(prod.allowed_crust_option_ids)?prod.allowed_crust_option_ids.length:(prod.has_crusts?1:0);
-    const extraCount=Array.isArray(prod.allowed_extra_option_ids)?prod.allowed_extra_option_ids.length:(prod.has_extras?1:0);
-    const flavorCount=Array.isArray(prod.allowed_flavor_ids)?prod.allowed_flavor_ids.length:0;
-    const splitSizeCount=(priceResult.data||[]).filter(v=>v.product_id===prod.id&&Number(v.max_flavors||1)>1).length;
-    const featuredBadge = prod.is_featured ? `<span style="background:linear-gradient(135deg,#ff8c00,#ffb800); color:#000; font-size:0.68rem; font-weight:800; padding:0.15rem 0.4rem; border-radius:999px; margin-left:0.35rem;">⭐ #${prod.featured_order||1} Carrossel</span>` : '';
-    let fracBadge = '';
-    if(prod.is_pizza){
-      const fm = prod.fraction_pricing_mode==='fixed' ? 'fixed' : (prod.fraction_pricing_mode==='average'||prod.fraction_pricing_mode==='proportional'||prod.fraction_pricing_mode==='proporcional' ? 'average' : 'max');
-      const label = fm==='fixed' ? '🏷️ Dividida: soma das metades'
-        : fm==='average' ? '⚖️ Dividida: média' : '💎 Dividida: mais cara';
-      fracBadge = `<span style="font-size:0.72rem; color:var(--text-muted); font-weight:600;"> • ${label}</span>`;
-    }
-    return `
-      <div class="item-row" ${prod.is_featured ? 'style="border-color:rgba(255,184,0,0.35); background: linear-gradient(135deg, rgba(255,184,0,0.08), transparent);"' : ''}>
-        <div class="item-main">
-          ${prod.image_url ? `<img src="${prod.image_url}" class="item-thumb" alt="${prod.name}" />` : ''}
-          <div>
-            <div class="item-info-title"><span style="color:var(--primary); font-weight:800; margin-right:0.35rem;">#${codigoStr}</span> ${prod.name} ${prod.is_pizza&&(catalogCheckFailed||!hasValidPrice(prod))?'<span class="badge badge-closed">'+(catalogCheckFailed?'Preços não verificados':'Sem tamanho ativo com preço — revisar cadastro')+'</span>':''} ${!prod.available ? '<span class="badge badge-closed">Pausado</span>' : ''}${featuredBadge}</div>
-            <div class="item-info-meta">
-              ${catName} •
-              <strong style="color: var(--secondary);">${formatCurrency(prod.base_price)}</strong>
-              ${crustCount ? ` • ${crustCount} opção(ões) de borda` : ''}
-              ${extraCount ? ` • ${extraCount} adicional(is)` : ''}
-              ${prod.is_pizza ? ` • ${flavorCount} sabor(es) compatível(is)${splitSizeCount?` • divisão em ${splitSizeCount} tamanho(s)`:''}` : ''}
-              ${fracBadge}
-            </div>
-          </div>
-        </div>
-        <div class="table-actions">
-          <button class="btn btn-secondary btn-sm btn-edit-prod" data-id="${prod.id}">✏️ Editar</button>
-          <button class="btn btn-secondary btn-sm btn-del-prod" data-id="${prod.id}" style="color: #ef4444;">🗑️</button>
-        </div>
-      </div>
-    `;
-  };
-
-  // Agrupa por categoria (ordem do cadastro; "Sem categoria" por último)
-  const catOrder = new Map((cats||[]).map((c,i)=>[c.id,i]));
-  const groups = new Map();
-  for (const prod of filtered) {
-    const key = prod.category_id || '__none';
-    if (!groups.has(key)) {
-      const found = (cats||[]).find(c => c.id === prod.category_id);
-      groups.set(key, { name: prod.categories?.name || found?.name || 'Sem categoria', items: [] });
-    }
-    groups.get(key).items.push(prod);
-  }
-  const ordered = [...groups.entries()].sort((a,b)=>{
-    const oa = a[0]==='__none' ? Number.MAX_SAFE_INTEGER : (catOrder.get(a[0]) ?? Number.MAX_SAFE_INTEGER);
-    const ob = b[0]==='__none' ? Number.MAX_SAFE_INTEGER : (catOrder.get(b[0]) ?? Number.MAX_SAFE_INTEGER);
-    return oa - ob;
-  });
-
-  container.innerHTML = window.safeHTML(ordered.map(([ , g]) => `
-    <div style="margin:1rem 0 0.5rem; display:flex; align-items:center; gap:0.5rem;">
-      <span style="font-weight:800; font-size:0.95rem;">📂 ${g.name}</span>
-      <span class="badge badge-primary">${g.items.length} ${g.items.length===1?'item':'itens'}</span>
-      <span style="flex:1; height:1px; background:var(--border);"></span>
-    </div>
-    ${g.items.map(rowHtml).join('')}
-  `).join(''));
-
-  container.querySelectorAll('.btn-edit-prod').forEach(btn =>
-    btn.addEventListener('click', () => openProductModal(btn.dataset.id))
-  );
-  container.querySelectorAll('.btn-del-prod').forEach(btn =>
-    btn.addEventListener('click', () => deleteProduct(btn.dataset.id))
-  );
-}
-
-document.getElementById('filterProductCategory').addEventListener('change', renderProducts);
-document.getElementById('filterProductSearch').addEventListener('input', renderProducts);
-
 async function getNextCodigo() {
   const { data, error } = await productsApi.listAdmin(currentStoreId);
   if (error || !data || data.length === 0) return 101;
@@ -1682,10 +1572,10 @@ async function deleteProduct(prodId) {
 }
 
 // ============================================
-// PLANILHA (edição rápida em cards)
+// PRODUTOS & PLANILHA (cards com edição rápida)
 // ============================================
 
-function sheetNormMode(v){
+function normalizeFractionMode(v){
   if(v==='proportional'||v==='proporcional') return 'average';
   if(v==='average'||v==='fixed'||v==='max') return v;
   return 'max';
@@ -1695,16 +1585,43 @@ function sheetEsc(v){
   return String(v ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
-function sheetCardHtml(p, cats, sizes, priceOf){
+function productCardHtml(p, ctx){
+  const cats = ctx.cats || [];
+  const sizes = ctx.sizes || [];
+  const allPrices = ctx.allPrices || [];
   const isPizza = !!p.is_pizza;
-  const mode = sheetNormMode(p.fraction_pricing_mode);
-  const catOptions = (cats||[]).map(c=>`<option value="${c.id}"${c.id===p.category_id?' selected':''}>${sheetEsc(c.name)}</option>`).join('');
-  const sizeItems = isPizza && (sizes||[]).length ? `
+  const mode = normalizeFractionMode(p.fraction_pricing_mode);
+  const codigoStr = p.codigo ? String(p.codigo).padStart(3,'0') : '—';
+  const catName = (cats.find(c=>c.id===p.category_id)||{}).name || p.categories?.name || 'Sem categoria';
+  const catOptions = cats.map(c=>`<option value="${c.id}"${c.id===p.category_id?' selected':''}>${sheetEsc(c.name)}</option>`).join('');
+  const thumb = p.image_url
+    ? `<img src="${sheetEsc(p.image_url)}" class="pcard-thumb" alt="${sheetEsc(p.name)}" />`
+    : `<div class="pcard-thumb pcard-thumb-empty">🍕</div>`;
+
+  const activeSizeIds = new Set(sizes.filter(s=>s.is_active).map(s=>s.id));
+  const productPrices = allPrices
+    .filter(v=>v.product_id===p.id && Number.isFinite(Number(v.price)) && Number(v.price)>0 && activeSizeIds.has(v.size_id))
+    .map(v=>Number(v.price));
+  const fromPrice = isPizza
+    ? (productPrices.length ? Math.min(...productPrices) : Number(p.base_price||0))
+    : Number(p.base_price||0);
+  const crustCount = Array.isArray(p.allowed_crust_option_ids)?p.allowed_crust_option_ids.length:(p.has_crusts?1:0);
+  const extraCount = Array.isArray(p.allowed_extra_option_ids)?p.allowed_extra_option_ids.length:(p.has_extras?1:0);
+  const flavorCount = Array.isArray(p.allowed_flavor_ids)?p.allowed_flavor_ids.length:0;
+  const splitSizeCount = allPrices.filter(v=>v.product_id===p.id&&Number(v.max_flavors||1)>1).length;
+
+  const tags = [];
+  if(p.is_featured) tags.push(`<span class="pcard-tag pcard-tag--featured">⭐ #${p.featured_order||1} Carrossel</span>`);
+  if(!p.available) tags.push('<span class="pcard-tag pcard-tag--paused">⏸ Pausado</span>');
+  if(isPizza && mode==='fixed') tags.push('<span class="pcard-tag pcard-tag--warning">🏷️ Dividida fixa</span>');
+  if(isPizza && (ctx.catalogCheckFailed || !ctx.hasValidPrice(p))) tags.push(`<span class="pcard-tag pcard-tag--warning">⚠ ${ctx.catalogCheckFailed?'Preços não verificados':'Sem tamanho ativo com preço'}</span>`);
+
+  const sizeItems = isPizza && sizes.length ? `
     <div class="sheet-sizes-section">
       <span class="sheet-field-label">Tamanhos e preços</span>
       <div class="sheet-sizes-list">
-        ${(sizes||[]).map(s=>{
-          const row = priceOf(p.id, s.id);
+        ${sizes.map(s=>{
+          const row = ctx.priceOf(p.id, s.id);
           const priceVal = row?.price !== undefined && row?.price !== null ? formatCurrencyInput(row.price) : '';
           const fixedVal = row?.fraction_fixed_price != null ? formatCurrencyInput(row.fraction_fixed_price) : '';
           const maxFlavors = Number(row?.max_flavors ?? s.max_flavors ?? 1);
@@ -1749,7 +1666,22 @@ function sheetCardHtml(p, cats, sizes, priceOf){
         <input class="sheet-input sheet-cell-price" data-f="base_price" value="${formatCurrencyInput(p.base_price ?? 0)}" inputmode="decimal" />
       </label>`;
 
-  return `<article class="sheet-card" data-prod-id="${p.id}" data-is-pizza="${isPizza?1:0}">
+  return `<article class="pcard" data-prod-id="${p.id}" data-is-pizza="${isPizza?1:0}">
+    <div class="pcard-media">
+      ${thumb}
+      <div class="pcard-headline">
+        <span class="pcard-code" data-code>#${codigoStr}</span>
+        <span class="pcard-title" data-title>${sheetEsc(p.name)}</span>
+        <span class="pcard-meta" data-meta>
+          ${sheetEsc(catName)} • <strong>${formatCurrency(fromPrice)}</strong>${isPizza?' a partir':''}
+          ${crustCount?` • ${crustCount} opção(ões) de borda`:''}
+          ${extraCount?` • ${extraCount} adicional(is)`:''}
+          ${isPizza?` • ${flavorCount} sabor(es) compatível(is)`:''}
+          ${isPizza&&splitSizeCount?` • divisão em ${splitSizeCount} tamanho(s)`:''}
+        </span>
+        <span class="pcard-tags">${tags.join('')}</span>
+      </div>
+    </div>
     <div class="sheet-card-top">
       <label class="sheet-field">
         <span class="sheet-field-label">Cód</span>
@@ -1780,24 +1712,25 @@ function sheetCardHtml(p, cats, sizes, priceOf){
       <div class="sheet-card-actions">
         <button type="button" class="btn btn-primary btn-sm" data-save="${p.id}" title="Salvar card">💾 Salvar</button>
         <button type="button" class="btn btn-secondary btn-sm" data-edit="${p.id}" title="Abrir no modal">✏️</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-del-prod" data-del="${p.id}" title="Excluir produto">🗑️</button>
       </div>
     </div>
   </article>`;
 }
 
-function updateSheetDirty(){
-  const n = document.querySelectorAll('#spreadsheetContainer .sheet-card.sheet-dirty').length;
-  const countEl = document.getElementById('sheetDirtyCount');
+function updateProductsDirty(){
+  const n = document.querySelectorAll('#productsListContainer .pcard.is-dirty').length;
+  const countEl = document.getElementById('productsDirtyCount');
   if(countEl) countEl.textContent = String(n);
-  const btn = document.getElementById('btnSaveAllSheet');
+  const btn = document.getElementById('btnSaveAllProducts');
   if(btn) btn.disabled = n===0;
 }
 
-async function renderSpreadsheet(){
-  const container = document.getElementById('spreadsheetContainer');
+async function renderProducts(){
+  const container = document.getElementById('productsListContainer');
   if(!container || !currentStoreId) return;
-  const filterEl = document.getElementById('sheetFilterCategory');
-  const searchEl = document.getElementById('sheetFilterSearch');
+  const filterEl = document.getElementById('filterProductCategory');
+  const searchEl = document.getElementById('filterProductSearch');
   const prevFilter = filterEl?.value || '';
   const searchQuery = (searchEl?.value || '').trim().toLowerCase();
 
@@ -1821,16 +1754,20 @@ async function renderSpreadsheet(){
   const allPrices = priceRes?.data || [];
   const priceOf = (pid,sid)=> allPrices.find(v=>v.product_id===pid && v.size_id===sid);
   const catNameOf = (p)=> p.categories?.name || cats.find(c=>c.id===p.category_id)?.name || '';
+  const catalogCheckFailed = !!(sizeRes?.error || priceRes?.error);
+  const hasValidPrice = (p)=> allPrices.some(v=>v.product_id===p.id&&Number.isFinite(Number(v.price))&&Number(v.price)>0&&sizes.some(s=>s.id===v.size_id&&s.is_active));
 
   let filtered = (prodRes.data||[]).slice().sort((a,b)=> (a.codigo||9999)-(b.codigo||9999) || (a.display_order||0)-(b.display_order||0));
   if(selectedCat) filtered = filtered.filter(p=>p.category_id===selectedCat);
-  if(searchQuery) filtered = filtered.filter(p=> (p.name||'').toLowerCase().includes(searchQuery) || String(p.codigo||'').includes(searchQuery) || (catNameOf(p).toLowerCase().includes(searchQuery)));
+  if(searchQuery) filtered = filtered.filter(p=> (p.name||'').toLowerCase().includes(searchQuery) || (p.description||'').toLowerCase().includes(searchQuery) || String(p.codigo||'').includes(searchQuery) || (catNameOf(p).toLowerCase().includes(searchQuery)));
 
   if(!filtered.length){
     container.innerHTML = window.safeHTML(`<p style="color: var(--text-muted); text-align: center; padding: 2rem;">Nenhum produto encontrado.</p>`);
-    updateSheetDirty();
+    updateProductsDirty();
     return;
   }
+
+  const ctx = { cats, sizes, allPrices, priceOf, catalogCheckFailed, hasValidPrice };
 
   const catOrder = new Map(cats.map((c,i)=>[c.id,i]));
   const groups = new Map();
@@ -1849,45 +1786,59 @@ async function renderSpreadsheet(){
   });
 
   container.innerHTML = window.safeHTML(ordered.map(([key, g])=>`
-    <section class="sheet-category-group" data-category-id="${key}">
-      <div class="sheet-category-header">
-        <span class="sheet-category-title">📂 ${sheetEsc(g.name)}</span>
+    <section class="pcard-group" data-category-id="${key}">
+      <div class="pcard-group-header">
+        <span class="pcard-group-title">📂 ${sheetEsc(g.name)}</span>
         <span class="badge badge-primary">${g.items.length} ${g.items.length===1?'item':'itens'}</span>
-        <span class="sheet-category-line"></span>
+        <span class="pcard-group-line"></span>
       </div>
-      <div class="sheet-cards-grid">
-        ${g.items.map(p=>sheetCardHtml(p, cats, sizes, priceOf)).join('')}
+      <div class="pcard-grid">
+        ${g.items.map(p=>productCardHtml(p, ctx)).join('')}
       </div>
     </section>
   `).join(''));
 
   container.querySelectorAll('input[data-f], input[data-size-id], input[data-fixed-for], select[data-f], select[data-max-flavors]').forEach(el=>{
-    el.addEventListener('input', ()=> sheetMarkDirty(el));
-    el.addEventListener('change', ()=> sheetMarkDirty(el));
+    el.addEventListener('input', ()=> markProductCardDirty(el));
+    el.addEventListener('change', ()=> markProductCardDirty(el));
   });
   container.querySelectorAll('select[data-f="fraction_mode"]').forEach(sel=>{
     sel.addEventListener('change', ()=>{
-      const card = sel.closest('.sheet-card');
+      const card = sel.closest('.pcard');
       const show = sel.value==='fixed';
       card?.querySelectorAll('.prod-fixed-wrap').forEach(w=>{ w.style.display = show ? 'flex' : 'none'; });
     });
   });
+  container.querySelectorAll('input[data-f="name"]').forEach(input=>{
+    input.addEventListener('input', ()=>{
+      const title = input.closest('.pcard')?.querySelector('[data-title]');
+      if(title) title.textContent = input.value || '—';
+    });
+  });
   container.querySelectorAll('[data-save]').forEach(btn=>
-    btn.addEventListener('click', ()=> saveSpreadsheetRow(btn.dataset.save)));
+    btn.addEventListener('click', ()=> saveProductCard(btn.dataset.save)));
   container.querySelectorAll('[data-edit]').forEach(btn=>
-    btn.addEventListener('click', ()=> openProductModal(btn.dataset.edit)));
-  updateSheetDirty();
+    btn.addEventListener('click', ()=>{ if(canDiscardDirtyCards()) openProductModal(btn.dataset.edit); }));
+  container.querySelectorAll('[data-del]').forEach(btn=>
+    btn.addEventListener('click', ()=>{ if(canDiscardDirtyCards()) deleteProduct(btn.dataset.del); }));
+  updateProductsDirty();
 }
 
-function sheetMarkDirty(el){
-  const card = el.closest('.sheet-card');
-  if(card && !card.classList.contains('sheet-dirty')){
-    card.classList.add('sheet-dirty');
-    updateSheetDirty();
+function canDiscardDirtyCards(){
+  const dirty = document.querySelectorAll('#productsListContainer .pcard.is-dirty').length;
+  if(!dirty) return true;
+  return confirm(`Há ${dirty} card(s) com alterações não salvas. Esta ação pode descartá-las. Continuar?`);
+}
+
+function markProductCardDirty(el){
+  const card = el.closest('.pcard');
+  if(card && !card.classList.contains('is-dirty')){
+    card.classList.add('is-dirty');
+    updateProductsDirty();
   }
 }
 
-function sheetCellError(input, msg){
+function productCellError(input, msg){
   if(!input) return;
   input.setAttribute('aria-invalid','true');
   const small = document.createElement('small');
@@ -1896,8 +1847,8 @@ function sheetCellError(input, msg){
   input.after(small);
 }
 
-async function saveSpreadsheetRow(prodId){
-  const card = document.querySelector(`#spreadsheetContainer .sheet-card[data-prod-id="${prodId}"]`);
+async function saveProductCard(prodId){
+  const card = document.querySelector(`#productsListContainer .pcard[data-prod-id="${prodId}"]`);
   if(!card) return false;
   const isPizza = card.dataset.isPizza==='1';
   card.querySelectorAll('.sheet-row-error').forEach(e=>e.remove());
@@ -1906,15 +1857,15 @@ async function saveSpreadsheetRow(prodId){
   const codigo = Number(card.querySelector('[data-f="codigo"]')?.value);
   const name = (card.querySelector('[data-f="name"]')?.value || '').trim();
   const category_id = card.querySelector('[data-f="category_id"]')?.value || null;
-  if(!name){ sheetCellError(card.querySelector('[data-f="name"]'), 'Nome obrigatório'); showToast('Informe o nome do produto', 'error'); return false; }
-  if(!(codigo>=1 && codigo<=999)){ sheetCellError(card.querySelector('[data-f="codigo"]'), 'Código 1-999'); showToast('Código deve ser entre 1 e 999', 'error'); return false; }
+  if(!name){ productCellError(card.querySelector('[data-f="name"]'), 'Nome obrigatório'); showToast('Informe o nome do produto', 'error'); return false; }
+  if(!(codigo>=1 && codigo<=999)){ productCellError(card.querySelector('[data-f="codigo"]'), 'Código 1-999'); showToast('Código deve ser entre 1 e 999', 'error'); return false; }
   if(!category_id){ showToast('Escolha a categoria', 'error'); return false; }
   const available = card.querySelector('[data-f="available"]')?.checked !== false;
-  const fracMode = isPizza ? sheetNormMode(card.querySelector('[data-f="fraction_mode"]')?.value) : 'max';
+  const fracMode = isPizza ? normalizeFractionMode(card.querySelector('[data-f="fraction_mode"]')?.value) : 'max';
 
   const { data: allProds } = await productsApi.listAdmin(currentStoreId);
   const dup = (allProds||[]).find(p=>Number(p.codigo)===codigo && p.id!==prodId);
-  if(dup){ sheetCellError(card.querySelector('[data-f="codigo"]'), `Já usado em "${dup.name}"`); showToast(`Código ${codigo} já usado em "${dup.name}"`, 'error'); return false; }
+  if(dup){ productCellError(card.querySelector('[data-f="codigo"]'), `Já usado em "${dup.name}"`); showToast(`Código ${codigo} já usado em "${dup.name}"`, 'error'); return false; }
   const orig = (allProds||[]).find(p=>p.id===prodId) || {};
 
   let prices = [];
@@ -1925,23 +1876,23 @@ async function saveSpreadsheetRow(prodId){
     card.querySelectorAll('input[data-fixed-for]').forEach(i=>{ fixedBy[i.dataset.fixedFor]=i.value; });
     const v = validateProductPrices(isPizza, available, fields.map(f=>({id:f.dataset.sizeId, active:f.dataset.active==='true', value:f.value, fixed:fixedBy[f.dataset.sizeId], maxFlavors:Number(card.querySelector(`select[data-max-flavors="${f.dataset.sizeId}"]`)?.value||1)})), {requireFixed: fracMode==='fixed'});
     fields.forEach(f=>{
-      if(v.errors[f.dataset.sizeId]) sheetCellError(f, v.errors[f.dataset.sizeId]);
+      if(v.errors[f.dataset.sizeId]) productCellError(f, v.errors[f.dataset.sizeId]);
       const fin = card.querySelector(`input[data-fixed-for="${f.dataset.sizeId}"]`);
-      if(fin && v.errors['fixed-'+f.dataset.sizeId]) sheetCellError(fin, v.errors['fixed-'+f.dataset.sizeId]);
+      if(fin && v.errors['fixed-'+f.dataset.sizeId]) productCellError(fin, v.errors['fixed-'+f.dataset.sizeId]);
     });
     if(v.errors._sizes) showToast(v.errors._sizes, 'error');
     if(Object.keys(v.errors).length) return false;
     prices = v.prices;
   } else {
     basePriceVal = parseCurrency(card.querySelector('[data-f="base_price"]')?.value) || 0;
-    if(!(basePriceVal>=0) || basePriceVal>99999999.99){ sheetCellError(card.querySelector('[data-f="base_price"]'), 'Preço inválido'); return false; }
+    if(!(basePriceVal>=0) || basePriceVal>99999999.99){ productCellError(card.querySelector('[data-f="base_price"]'), 'Preço inválido'); return false; }
   }
 
-  let sheetFixedVals = (prices||[]).map(p=>p.fraction_fixed_price).filter(v=>v>0);
-  let sheetFracMode = fracMode;
-  if(isPizza && fracMode==='fixed' && !sheetFixedVals.length){
-    sheetFracMode = 'max';
-    sheetFixedVals = [];
+  let cardFixedVals = (prices||[]).map(p=>p.fraction_fixed_price).filter(v=>v>0);
+  let cardFracMode = fracMode;
+  if(isPizza && fracMode==='fixed' && !cardFixedVals.length){
+    cardFracMode = 'max';
+    cardFixedVals = [];
   }
   const productData = {
     codigo, name, category_id,
@@ -1957,23 +1908,23 @@ async function saveSpreadsheetRow(prodId){
     available,
     is_featured: !!orig.is_featured,
     featured_order: Number(orig.featured_order) || 1,
-    fraction_pricing_mode: isPizza ? sheetFracMode : 'max',
-    fraction_fixed_price: isPizza && sheetFracMode==='fixed' && sheetFixedVals.length ? Math.max(...sheetFixedVals) : null
+    fraction_pricing_mode: isPizza ? cardFracMode : 'max',
+    fraction_fixed_price: isPizza && cardFracMode==='fixed' && cardFixedVals.length ? Math.max(...cardFixedVals) : null
   };
 
   showLoading(true);
-  card.classList.add('sheet-saving');
+  card.classList.add('is-saving');
   try{
     const { data: saved, error } = await supabase.rpc('save_product_with_prices',{p_store_id:currentStoreId,p_product_id:prodId,p_product:productData,p_prices:prices});
     if(error) throw error;
     const savedId = saved?.id || prodId;
     try{
-      const { error: fracErr } = await productsApi.update(savedId, { fraction_pricing_mode: sheetFracMode });
+      const { error: fracErr } = await productsApi.update(savedId, { fraction_pricing_mode: cardFracMode });
       const noFracCol = fracErr && /fraction/i.test(fracErr.message||'');
       if(noFracCol){
         showToast('⚠️ Salvo sem regra da dividida — rode a migration product_fraction_pricing', 'info');
-      } else if(isPizza && sheetFracMode==='fixed'){
-        const rows = prices.map(p=>({ product_id: savedId, size_id: p.size_id, price: p.price, fraction_fixed_price: p.fraction_fixed_price, max_flavors:p.max_flavors }));
+      } else if(isPizza && cardFracMode==='fixed'){
+        const rows = prices.map(p=>({ product_id: savedId, size_id: p.size_id, price: p.price, fraction_fixed_price: p.fraction_fixed_price, max_flavors: p.max_flavors }));
         const { error: fixedErr } = await supabase.from('product_size_prices').upsert(rows, { onConflict: 'product_id,size_id' });
         if(fixedErr && /fraction_fixed/i.test(fixedErr.message||'')){
           showToast('⚠️ Salvo sem fixo por tamanho — rode a migration product_size_fraction_fixed', 'info');
@@ -1986,8 +1937,12 @@ async function saveSpreadsheetRow(prodId){
       const baseCell = card.querySelector('[data-base-min]');
       if(baseCell) baseCell.textContent = formatCurrency(saved.base_price ?? 0);
     }
-    card.classList.remove('sheet-dirty');
-    updateSheetDirty();
+    const codeCell = card.querySelector('[data-code]');
+    if(codeCell) codeCell.textContent = '#'+String(codigo).padStart(3,'0');
+    const titleCell = card.querySelector('[data-title]');
+    if(titleCell) titleCell.textContent = name;
+    card.classList.remove('is-dirty');
+    updateProductsDirty();
     showToast(`✅ #${String(codigo).padStart(3,'0')} ${name} salvo!`, 'success');
     return true;
   }catch(e){
@@ -1995,12 +1950,12 @@ async function saveSpreadsheetRow(prodId){
     return false;
   }finally{
     showLoading(false);
-    card.classList.remove('sheet-saving');
+    card.classList.remove('is-saving');
   }
 }
 
-async function saveAllSpreadsheet(){
-  const cards = [...document.querySelectorAll('#spreadsheetContainer .sheet-card.sheet-dirty')];
+async function saveAllProductCards(){
+  const cards = [...document.querySelectorAll('#productsListContainer .pcard.is-dirty')];
   if(!cards.length) return;
   showLoading(true);
   let ok = 0;
@@ -2008,18 +1963,18 @@ async function saveAllSpreadsheet(){
     for(const card of cards){
       const id = card.dataset.prodId;
       // eslint-disable-next-line no-await-in-loop
-      if(await saveSpreadsheetRow(id)) ok++;
+      if(await saveProductCard(id)) ok++;
     }
     showToast(ok===cards.length ? `✅ ${ok} produto(s) salvos!` : `⚠️ ${ok}/${cards.length} salvos — revise os erros`, ok===cards.length?'success':'info');
   }finally{
     showLoading(false);
-    await renderSpreadsheet();
+    await renderProducts();
   }
 }
 
-document.getElementById('sheetFilterCategory')?.addEventListener('change', renderSpreadsheet);
-document.getElementById('sheetFilterSearch')?.addEventListener('input', renderSpreadsheet);
-document.getElementById('btnSaveAllSheet')?.addEventListener('click', saveAllSpreadsheet);
+document.getElementById('filterProductCategory')?.addEventListener('change', renderProducts);
+document.getElementById('filterProductSearch')?.addEventListener('input', renderProducts);
+document.getElementById('btnSaveAllProducts')?.addEventListener('click', saveAllProductCards);
 
 // ============================================
 // PEDIDOS
@@ -2465,7 +2420,6 @@ const tabTitles = {
   'tab-settings': 'Configurações da Loja',
   'tab-categories': 'Gestão de Categorias',
   'tab-products': 'Catálogo de Produtos & Preços',
-  'tab-spreadsheet': 'Planilha de Produtos',
   'tab-orders': 'Pedidos Recebidos',
   'tab-sizes': 'Tamanhos de Pizza',
   'tab-addons': 'Bordas & Extras',
@@ -2496,7 +2450,6 @@ navItems.forEach(item => {
     if (tabId === 'tab-dashboard') renderDashboard();
     if (tabId === 'tab-categories') renderCategories();
     if (tabId === 'tab-products') { updateCategoryDropdowns().finally(() => renderProducts()); }
-    if (tabId === 'tab-spreadsheet') renderSpreadsheet();
     if (tabId === 'tab-orders') renderOrders();
     if (tabId === 'tab-sizes') renderPizzaSizes();
     if (tabId === 'tab-addons') renderAddons();
