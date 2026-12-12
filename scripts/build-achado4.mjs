@@ -11,7 +11,7 @@ const publicPaths=['index.html','admin.html','404.html','.nojekyll','js','css','
 if(phase==='admin-only'){
  const files=git(['ls-tree','-r','--name-only',base,'--',...publicPaths]).toString().trim().split('\n').filter(Boolean);
  for(const file of files){const dest=path.resolve(output,file);if(!dest.startsWith(output+path.sep))throw Error('Unsafe archive entry');await fs.mkdir(path.dirname(dest),{recursive:true});await fs.writeFile(dest,git(['show',base+':'+file]));}
- for(const file of ['admin.html','js/admin-supabase.js','js/lib/product-prices.js']){await fs.mkdir(path.dirname(path.join(output,file)),{recursive:true});await fs.copyFile(file,path.join(output,file));}
+ for(const file of ['admin.html','css/admin.css','js/admin-supabase.js','js/lib/product-prices.js']){await fs.mkdir(path.dirname(path.join(output,file)),{recursive:true});await fs.copyFile(file,path.join(output,file));}
 }else{
  for(const file of publicPaths)await fs.cp(file,path.join(output,file),{recursive:true});
 }
